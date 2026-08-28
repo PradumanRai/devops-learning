@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CKA Lab Journal — Application Lifecycle Management</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Manrope:wght@400;500;700;800&display=swap');
+
+  :root{
+    --bg: #0d1117;
+    --panel: #131a24;
+    --panel-line: #202b38;
+    --ink: #dbe4ee;
+    --ink-dim: #8593a3;
+    --k8s-blue: #4d8ef0;
+    --k8s-blue-dim: #2c5aa8;
+    --good: #4fd68c;
+    --warn: #f0a84d;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Manrope', sans-serif;
+  }
+
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  html{ scroll-behavior:smooth; }
+
+  body{
+    background:
+      radial-gradient(ellipse 900px 500px at 15% -10%, rgba(77,142,240,0.10), transparent 60%),
+      var(--bg);
+    color:var(--ink);
+    font-family:var(--sans);
+    line-height:1.6;
+    padding-bottom:80px;
+  }
+
+  a{ color:var(--k8s-blue); }
+
+  /* ---------- Header / hero ---------- */
+  header{
+    max-width:920px;
+    margin:0 auto;
+    padding:72px 24px 48px;
+  }
+  .eyebrow{
+    font-family:var(--mono);
+    font-size:12.5px;
+    letter-spacing:0.12em;
+    text-transform:uppercase;
+    color:var(--k8s-blue);
+    display:flex;
+    align-items:center;
+    gap:10px;
+    margin-bottom:22px;
+  }
+  .eyebrow::before{
+    content:"";
+    width:8px; height:8px;
+    background:var(--good);
+    border-radius:50%;
+    box-shadow:0 0 0 3px rgba(79,214,140,0.18);
+    animation:pulse 2.4s ease-in-out infinite;
+  }
+  @keyframes pulse{
+    0%,100%{ opacity:1; }
+    50%{ opacity:0.45; }
+  }
+  h1{
+    font-family:var(--sans);
+    font-weight:800;
+    font-size:clamp(32px, 5vw, 50px);
+    letter-spacing:-0.02em;
+    line-height:1.08;
+    color:#f2f6fb;
+  }
+  h1 span{ color:var(--k8s-blue); }
+  .subtitle{
+    margin-top:16px;
+    max-width:600px;
+    color:var(--ink-dim);
+    font-size:16px;
+  }
+
+  .stat-row{
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:1px;
+    background:var(--panel-line);
+    border:1px solid var(--panel-line);
+    border-radius:10px;
+    overflow:hidden;
+    margin-top:40px;
+  }
+  .stat{
+    background:var(--panel);
+    padding:18px 16px;
+  }
+  .stat .n{
+    font-family:var(--mono);
+    font-weight:700;
+    font-size:26px;
+    color:#f2f6fb;
+  }
+  .stat .l{
+    font-size:12px;
+    color:var(--ink-dim);
+    margin-top:4px;
+  }
+
+  /* ---------- Section shell ---------- */
+  main{ max-width:920px; margin:0 auto; padding:0 24px; }
+  section{ margin-top:64px; }
+  .section-head{
+    display:flex;
+    align-items:baseline;
+    gap:14px;
+    margin-bottom:26px;
+    border-bottom:1px solid var(--panel-line);
+    padding-bottom:14px;
+  }
+  .section-head .tag{
+    font-family:var(--mono);
+    font-size:12px;
+    color:var(--k8s-blue);
+    background:rgba(77,142,240,0.12);
+    border:1px solid rgba(77,142,240,0.3);
+    padding:3px 8px;
+    border-radius:5px;
+    white-space:nowrap;
+  }
+  .section-head h2{
+    font-size:22px;
+    font-weight:800;
+    color:#f2f6fb;
+    letter-spacing:-0.01em;
+  }
+
+  /* ---------- Timeline (setup journey) ---------- */
+  .timeline{ position:relative; padding-left:28px; }
+  .timeline::before{
+    content:"";
+    position:absolute; left:6px; top:6px; bottom:6px;
+    width:1px;
+    background:linear-gradient(var(--k8s-blue-dim), var(--panel-line));
+  }
+  .tl-item{ position:relative; padding-bottom:28px; }
+  .tl-item:last-child{ padding-bottom:0; }
+  .tl-item::before{
+    content:"";
+    position:absolute; left:-28px; top:4px;
+    width:13px; height:13px;
+    border-radius:50%;
+    background:var(--bg);
+    border:2px solid var(--warn);
+  }
+  .tl-item.resolved::before{ border-color:var(--good); }
+  .tl-item .tl-title{
+    font-weight:700;
+    color:#f2f6fb;
+    font-size:15px;
+  }
+  .tl-item .tl-desc{
+    color:var(--ink-dim);
+    font-size:14.5px;
+    margin-top:4px;
+    max-width:640px;
+  }
+  .tl-item code.inline{
+    font-family:var(--mono);
+    font-size:12.5px;
+    background:rgba(77,142,240,0.1);
+    color:#a9c6f5;
+    padding:1px 6px;
+    border-radius:4px;
+  }
+
+  /* ---------- Lab cards ---------- */
+  .lab-grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fill, minmax(260px,1fr));
+    gap:14px;
+  }
+  .lab-card{
+    background:var(--panel);
+    border:1px solid var(--panel-line);
+    border-radius:12px;
+    padding:20px;
+    transition:border-color .2s ease, transform .2s ease;
+  }
+  .lab-card:hover{ border-color:var(--k8s-blue-dim); transform:translateY(-2px); }
+  .lab-card .lab-num{
+    font-family:var(--mono);
+    font-size:12px;
+    color:var(--ink-dim);
+  }
+  .lab-card .lab-name{
+    font-weight:700;
+    font-size:15.5px;
+    color:#f2f6fb;
+    margin:6px 0 10px;
+  }
+  .status{
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    font-family:var(--mono);
+    font-size:11.5px;
+    padding:3px 9px;
+    border-radius:999px;
+  }
+  .status.done{ background:rgba(79,214,140,0.12); color:var(--good); border:1px solid rgba(79,214,140,0.3); }
+  .status.pending{ background:rgba(240,168,77,0.1); color:var(--warn); border:1px solid rgba(240,168,77,0.28); }
+
+  /* ---------- Terminal block ---------- */
+  .term{
+    background:#0a0e14;
+    border:1px solid var(--panel-line);
+    border-radius:10px;
+    overflow:hidden;
+    margin-top:14px;
+  }
+  .term-bar{
+    display:flex; gap:6px;
+    padding:10px 14px;
+    background:#0f151d;
+    border-bottom:1px solid var(--panel-line);
+  }
+  .term-bar span{ width:10px; height:10px; border-radius:50%; background:#2a3341; }
+  .term pre{
+    font-family:var(--mono);
+    font-size:13px;
+    padding:16px 18px;
+    overflow-x:auto;
+    color:#c9d4e0;
+  }
+  .term pre .c1{ color:var(--good); }
+  .term pre .c2{ color:var(--ink-dim); }
+
+  /* ---------- Summary panel ---------- */
+  .summary{
+    background:var(--panel);
+    border:1px solid var(--panel-line);
+    border-left:3px solid var(--k8s-blue);
+    border-radius:0 12px 12px 0;
+    padding:26px 28px;
+    font-size:15px;
+    color:#c9d4e0;
+  }
+
+  footer{
+    max-width:920px;
+    margin:60px auto 0;
+    padding:24px;
+    border-top:1px solid var(--panel-line);
+    color:var(--ink-dim);
+    font-size:13px;
+    font-family:var(--mono);
+    display:flex;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:10px;
+  }
+
+  @media (max-width:640px){
+    .stat-row{ grid-template-columns:repeat(2,1fr); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="eyebrow">cluster status · live-built journal</div>
+  <h1>CKA Lab Journal<br><span>Application Lifecycle Management</span></h1>
+  <p class="subtitle">A running record of standing up a 2-node kubeadm cluster on VirtualBox and working through the CKA Part 2 certification exercises — including every failure along the way.</p>
+
+  <div class="stat-row">
+    <div class="stat"><div class="n">2</div><div class="l">Ubuntu VMs</div></div>
+    <div class="stat"><div class="n">v1.33</div><div class="l">Kubernetes</div></div>
+    <div class="stat"><div class="n">4 / 8</div><div class="l">Labs complete</div></div>
+    <div class="stat"><div class="n">Calico</div><div class="l">CNI plugin</div></div>
+  </div>
+</header>
+
+<main>
+
+  <section id="setup">
+    <div class="section-head">
+      <span class="tag">00</span>
+      <h2>Cluster setup journey</h2>
+    </div>
+    <div class="timeline">
+      <div class="tl-item resolved">
+        <div class="tl-title">Provisioned two Ubuntu VMs in VirtualBox</div>
+        <div class="tl-desc">Bridged networking so both VMs sit on the same LAN and can reach each other directly — <code class="inline">k8s-master</code> and <code class="inline">k8s-worker1</code>.</div>
+      </div>
+      <div class="tl-item resolved">
+        <div class="tl-title">Cleaned up conflicting apt repos</div>
+        <div class="tl-desc">Both v1.30 and v1.33 Kubernetes package repos were configured simultaneously — removed the stale keyring and sources list, standardized on <code class="inline">v1.33</code>.</div>
+      </div>
+      <div class="tl-item resolved">
+        <div class="tl-title">Fixed DHCP IP drift with static addressing</div>
+        <div class="tl-desc">The master's IP changed after a reboot (<code class="inline">192.168.1.36</code> → <code class="inline">192.168.1.13</code>), invalidating the API server cert. Converted both nodes to static IPs via netplan.</div>
+      </div>
+      <div class="tl-item resolved">
+        <div class="tl-title">Diagnosed kubelet crash-loop: swap was on</div>
+        <div class="tl-desc">Kubelet refused to start with <code class="inline">running with swap on is not supported</code>. Disabled swap, commented the fstab entry, and masked the <code class="inline">swap.img.swap</code> unit on both nodes.</div>
+      </div>
+      <div class="tl-item resolved">
+        <div class="tl-title">Control plane initialized, worker joined, Calico installed</div>
+        <div class="tl-desc">Clean <code class="inline">kubeadm init</code> + <code class="inline">kubeadm join</code> after the swap fix. Both nodes reached <code class="inline">Ready</code> once Calico's pods came up.</div>
+      </div>
+      <div class="tl-item resolved">
+        <div class="tl-title">Worked around an unpullable base image</div>
+        <div class="tl-desc"><code class="inline">nginx:1.7.9</code> uses a legacy "schema 1" manifest that modern containerd refuses to pull. Substituted <code class="inline">nginx:1.19.10</code> to unblock the labs without changing the exercise itself.</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="labs">
+    <div class="section-head">
+      <span class="tag">01</span>
+      <h2>Lab progress</h2>
+    </div>
+    <div class="lab-grid">
+      <div class="lab-card">
+        <div class="lab-num">LAB 1</div>
+        <div class="lab-name">Rolling update</div>
+        <span class="status done">● complete</span>
+      </div>
+      <div class="lab-card">
+        <div class="lab-num">LAB 2</div>
+        <div class="lab-name">Update strategy</div>
+        <span class="status done">● complete</span>
+      </div>
+      <div class="lab-card">
+        <div class="lab-num">LAB 3</div>
+        <div class="lab-name">Rollback</div>
+        <span class="status done">● complete</span>
+      </div>
+      <div class="lab-card">
+        <div class="lab-num">LAB 4</div>
+        <div class="lab-name">Scale to 6 pods</div>
+        <span class="status done">● complete</span>
+      </div>
+      <div class="lab-card">
+        <div class="lab-num">LAB 5</div>
+        <div class="lab-name">Pi calculation Job</div>
+        <span class="status pending">○ pending</span>
+      </div>
+      <div class="lab-card">
+        <div class="lab-num">LAB 6</div>
+        <div class="lab-name">ConfigMap</div>
+        <span class="status pending">○ pending</span>
+      </div>
+      <div class="lab-card">
+        <div class="lab-num">LAB 7</div>
+        <div class="lab-name">Secrets</div>
+        <span class="status pending">○ pending</span>
+      </div>
+      <div class="lab-card">
+        <div class="lab-num">LAB 8</div>
+        <div class="lab-name">Env variables</div>
+        <span class="status pending">○ pending</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="verify">
+    <div class="section-head">
+      <span class="tag">02</span>
+      <h2>Verified working state</h2>
+    </div>
+    <div class="term">
+      <div class="term-bar"><span></span><span></span><span></span></div>
+      <pre>adam@k8s-master:~$ kubectl get nodes
+NAME          STATUS   ROLES           AGE   VERSION
+k8s-master    <span class="c1">Ready</span>    control-plane   22m   v1.33.13
+k8s-worker1   <span class="c1">Ready</span>    &lt;none&gt;          15m   v1.33.13
+
+adam@k8s-master:~$ kubectl rollout history deployment/nginx-deployment
+deployment.apps/nginx-deployment
+REVISION  CHANGE-CAUSE
+1         <span class="c2">&lt;none&gt;</span>
+3         kubectl set image deployment/nginx-deployment nginx=nginx:1.21.6 --record=true
+4         <span class="c2">&lt;none&gt;</span>  <span class="c2"># rollback to pre-update state</span></pre>
+    </div>
+  </section>
+
+  <section id="summary">
+    <div class="section-head">
+      <span class="tag">03</span>
+      <h2>Assignment summary</h2>
+    </div>
+    <div class="summary">
+      This project demonstrates core Kubernetes Application Lifecycle Management skills on a self-built 2-node kubeadm cluster (one control-plane, one worker) running on VirtualBox Ubuntu VMs. Work completed so far includes deploying an nginx application, performing a recorded rolling update, customizing the deployment's rolling-update strategy (<code class="inline">maxSurge</code> / <code class="inline">maxUnavailable</code> = 1), rolling back to a prior revision, and scaling the deployment to six replicas. The cluster runs containerd as its container runtime and Calico for pod networking. Along the way, real infrastructure issues were diagnosed and resolved end-to-end — a stale package repository, DHCP-driven IP drift breaking the API server's TLS identity, kubelet's hard requirement that swap be disabled, and an unpullable legacy container image — each traced from symptom to root cause rather than worked around blindly.
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <span>k8s-master · 192.168.1.13 — k8s-worker1 · 192.168.1.36</span>
+  <span>containerd + Calico · kubeadm v1.33.13</span>
+</footer>
+
+</body>
+</html>
