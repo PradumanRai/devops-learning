@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kill the Docker</title>
+<style>
+:root{--bg:#0B1020;--bg2:#111827;--c:#06B6D4;--p:#8B5CF6;--ok:#22C55E;--warn:#F59E0B;--err:#EF4444;--tx:#F8FAFC;--mu:#94A3B8;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.55 "Trebuchet MS",system-ui,sans-serif}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:.55rem 1rem;background:linear-gradient(135deg,var(--c),var(--p));color:#fff;font-weight:700}
+button.g{background:var(--bg2);border:1px solid #334155;color:var(--tx)}button:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible,input:focus-visible{outline:2px solid var(--c);outline-offset:2px}
+header{display:flex;gap:.8rem;align-items:center;flex-wrap:wrap;padding:.8rem 1rem;background:var(--bg2);border-bottom:1px solid #1f2a44;position:sticky;top:env(safe-area-inset-top,0px);z-index:5}
+header b{font-size:1.2rem;margin-right:auto;cursor:pointer}.chip{background:#0B1020;border:1px solid #334155;border-radius:99px;padding:.15rem .7rem;font-size:.9rem}
+main{max-width:960px;margin:0 auto;padding:1rem}h1,h2,h3{line-height:1.2}
+.hero{display:flex;gap:1rem;align-items:center;background:var(--bg2);border-radius:18px;padding:1.2rem;border:1px solid #1f2a44}
+.whale{font-size:4rem;animation:bob 3s ease-in-out infinite}@keyframes bob{50%{transform:translateY(-8px)}}
+.bar{height:10px;background:#0B1020;border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--c),var(--p));transition:width .6s}
+.map{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:.8rem;margin:1rem 0}
+.lv{background:var(--bg2);border:1px solid #1f2a44;border-radius:16px;padding:.9rem;text-align:left;color:var(--tx);font-weight:400}
+.lv.cur{border-color:var(--c);box-shadow:0 0 18px #06B6D455}.lv.done{border-color:var(--ok)}.lv.lock{opacity:.5}
+.tabs{display:flex;gap:.5rem;margin:1rem 0;flex-wrap:wrap}.tabs .on{outline:2px solid var(--c)}
+.card{background:var(--bg2);border:1px solid #1f2a44;border-radius:14px;padding:1rem;margin:.7rem 0}
+code,pre{font-family:Consolas,monospace;background:#0B1020;border-radius:6px;padding:.1rem .35rem;color:#67e8f9}pre{padding:.6rem;overflow-x:auto}
+#out{background:#05080f;border:1px solid #334155;border-radius:12px 12px 0 0;height:300px;overflow:auto;padding:.7rem;font:14px/1.45 Consolas,monospace;white-space:pre-wrap}
+#in{width:100%;background:#05080f;color:var(--tx);border:1px solid #334155;border-top:0;border-radius:0 0 12px 12px;padding:.6rem;font:14px Consolas,monospace}
+.err{color:#fca5a5}.prm{color:var(--ok)}li.ok{color:var(--ok)}li.ok::marker{content:"✔ "}li{margin:.3rem 0}
+.opt{display:block;width:100%;text-align:left;margin:.35rem 0;background:#0B1020;border:1px solid #334155}.opt.sel{border-color:var(--c)}.opt.right{border-color:var(--ok)}.opt.wrong{border-color:var(--err)}
+#toast{position:fixed;bottom:calc(1rem + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:.4rem;z-index:9;width:min(92vw,420px)}
+#toast div{background:#1e1b4b;border:1px solid var(--p);border-radius:12px;padding:.6rem .9rem;box-shadow:0 0 20px #8B5CF655;animation:pop .4s}@keyframes pop{from{transform:scale(.8);opacity:0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<header><b onclick="go('home')">🐳 KILL THE DOCKER</b><span class="chip" id="hx"></span><span class="chip" id="hc"></span><span class="chip" id="ha"></span><button class="g" id="lg" onclick="auth()" style="display:none">Log in</button></header>
+<main id="app"></main><div id="toast" aria-live="polite"></div>
+<script>
+// ---------- helpers & persistent state (localStorage is per-browser; wrapped in try/catch) ----------
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+const hex=()=>Array.from({length:12},()=>"0123456789abcdef"[Math.floor(Math.random()*16)]).join("");
+const MSG={ok:["🎉 BOOM! Your container is alive!","🚀 Amazing! Mission completed!","🐳 Docker has nothing on you!","🔥 You’re getting stronger with every command!"],
+bad:["😂 Oops! Your container escaped!","💪 You can win! Try again!","🐳 Even Docker crashes sometimes!","🔧 Not quite right! Let’s debug this together."],
+xp:["💰 Cha-ching!","🏆 You’re becoming a Docker legend!","🎯 Nice haul!"],unl:["⚡ Level unlocked! Let’s cause more container trouble!"]};
+let S={xp:0,coins:0,lessons:{},missions:{},best:{},done:{},ach:{},ledger:{},env:{},streak:0,last:""};
+try{const r=localStorage.getItem("ktd");if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
+let TK="",st;try{TK=localStorage.getItem("ktd_tk")||""}catch(e){}
+const api=(m,u,b)=>fetch("/api"+u,{method:m,headers:Object.assign({"Content-Type":"application/json"},TK?{Authorization:"Bearer "+TK}:{}),body:b?JSON.stringify(b):undefined}).then(r=>r.ok?r.json():r.json().then(j=>Promise.reject(j.detail||"Error"),()=>Promise.reject("Error")));
+const save=()=>{try{localStorage.setItem("ktd",JSON.stringify(S))}catch(e){}if(TK){clearTimeout(st);st=setTimeout(()=>api("PUT","/progress",{data:S}).catch(()=>{}),800)}};
+function sync(){api("GET","/progress").then(r=>{if(r.data&&r.data.xp!==undefined)S=Object.assign(S,r.data);else save();document.getElementById("lg").textContent="✔ "+r.username;draw()}).catch(()=>{TK="";document.getElementById("lg").textContent="Log in"})}
+function auth(){const u=prompt("Username (letters, numbers, _)"),p=u&&prompt("Password (min 6 characters)");if(!p)return;
+ api("POST","/auth/login",{username:u,password:p}).catch(e=>e=="Wrong username or password"?api("POST","/auth/register",{username:u,password:p}):Promise.reject(e))
+ .then(r=>{TK=r.token;try{localStorage.setItem("ktd_tk",TK)}catch(e){}sync()}).catch(e=>toast("Login failed: "+(typeof e=="string"?e:"check username and password")))}
+function toast(t){const d=document.createElement("div");d.textContent=t;toast_.appendChild(d);setTimeout(()=>d.remove(),3800)}
+const toast_=document.getElementById("toast");
+// Reward ledger: each key pays once (prevents duplicate claims)
+function award(key,xp,coins,why){if(S.ledger[key])return false;S.ledger[key]={xp,coins,why,t:Date.now()};S.xp+=xp;S.coins+=coins;toast(rnd(MSG.xp)+" +"+xp+" XP ("+why+")");
+ const today=new Date().toDateString();if(S.last!==today){const y=new Date(Date.now()-864e5).toDateString();S.streak=S.last===y?S.streak+1:1;S.last=today}save();return true}
+const ACH={newbie:["🐣","Docker Newbie","First lesson completed"],first:["🐳","First Container","Created your first container"],img:["📦","Image Collector","Mastered Docker images"],debug:["🔧","Debugging Hero","Restored a stopped container"],perfect:["💯","Perfect Score","100% on an assessment"],builder:["🏗️","Dockerfile Builder","Built an image from a Dockerfile"],net:["🌐","Network Master","Fixed ports and networks"],data:["💾","Data Guardian","Configured persistent storage"],legend:["🏆","Docker Legend","Completed all 12 levels"]};
+function ach(k){if(S.ach[k])return;S.ach[k]=1;toast("🥇 Achievement: "+ACH[k][1]);award("ach_"+k,25,10,ACH[k][1])}
+
+// ---------- simulated Docker engine (evaluates real virtual state; never touches a host) ----------
+const IMGS={nginx:"187MB",redis:"117MB",alpine:"7.8MB",python:"1.02GB",postgres:"431MB","hello-world":"13.3kB"};
+const norm=i=>i.includes(":")?i:i+":latest";
+function newEnv(l){const M=L[l].mission,e={images:[],cs:[],nets:[],vols:[],sz:{},meta:{},pushed:[],df:M.ed||"",need:M.need||[]};
+ const C=(name,image,status,x)=>e.cs.push(Object.assign({id:hex(),name,image,status,ports:"",created:"2 hours ago",env:[],vols:[],net:""},x));
+ e.images.push(...({2:["hello-world:latest"],3:["nginx:latest"],5:["nginx:latest"],6:["postgres:latest"],8:["myapp:latest"],9:["shop:1.0"],12:["myapp:1.0","myapp:2.0"]}[l]||[]));
+ if(l==3)C("web","nginx:latest","exited");if(l==5)C("site","nginx:latest","running");
+ if(l==9)C("shop","shop:1.0","exited",{fail:"FATAL: environment variable DB_URL is not set"});
+ if(l==12)C("app","myapp:2.0","running",{bad:1});return e}
+const find=(e,n)=>e.cs.find(c=>c.name==n||(n.length>=3&&c.id.startsWith(n)));
+const pad=(a,w)=>String(a).padEnd(w);
+const svc=y=>{const r={};let c;for(const l of y.split("\n")){let m;if(m=l.match(/^  ([\w-]+):\s*$/))c=r[m[1]]={};else if(c&&(m=l.match(/^    image:\s*(\S+)/)))c.image=m[1]}return r};
+function gitpush(e){const y=e.df||"";if(!y.trim())return{err:1,out:"fatal: no workflow file in this level"};
+ const miss=[[/on:\s*\[?push/,"trigger 'on: push'"],[/pytest|npm test/,"a test step (run: pytest)"],[/docker build|build-push-action/,"an image build step"],[/docker push|push:\s*true/,"an image push step"]].filter(m=>!m[0].test(y)).map(m=>m[1]);
+ if(miss.length)return{err:1,out:"remote: GitHub Actions run FAILED. Missing: "+miss.join(", ")};
+ const sha=hex().slice(0,7);e.pushed=e.pushed||[];e.pushed.push("yourname/myapp:"+sha);e.pipe=1;
+ return{out:"main -> main\nGitHub Actions (simulated):\n ✔ checkout\n ✔ test\n ✔ docker build\n ✔ docker push yourname/myapp:"+sha+"\nPipeline passed!"}}
+function docker(e,line){
+ e.nets=e.nets||[];e.vols=e.vols||[];e.sz=e.sz||{};e.meta=e.meta||{};e.pushed=e.pushed||[];e.cs.forEach(c=>{c.env=c.env||[];c.vols=c.vols||[]});
+ const t=line.trim().split(/\s+/);t.shift();const sub=t.shift(),args=t;
+ const nf=n=>({err:1,out:"Error response from daemon: No such container: "+n});
+ const has=f=>e.images.includes(f),sz=f=>e.sz[f]||(/slim|alpine/.test(f)?"130MB":IMGS[f.split(":")[0]]||"?");
+ const pull=img=>{const n=img.split(":")[0];if(!IMGS[n])return null;const f=norm(img);if(has(f))return"Status: Image is up to date for "+f;e.images.push(f);return"Pulling from library/"+n+"\n"+hex().slice(0,12)+": Pull complete\n"+hex().slice(0,12)+": Pull complete\nStatus: Downloaded newer image for "+f};
+ const mk=(name,f,st,x)=>{const c=Object.assign({id:hex(),name,image:f,status:st,ports:"",created:"just now",env:[],vols:[],net:""},x);e.cs.push(c);return c};
+ switch(sub){
+ case"--version":return{out:"Docker version 26.1.0, build 9714adc (simulated)"};
+ case"version":return{out:"Client: Docker Engine (simulated)\n Version: 26.1.0\nServer:\n Engine: 26.1.0"};
+ case"info":return{out:"Containers: "+e.cs.length+"\n Running: "+e.cs.filter(c=>c.status=="running").length+"\nImages: "+e.images.length+"\nServer Version: 26.1.0 (simulated)"};
+ case"pull":{if(!args[0])return{err:1,out:'"docker pull" requires 1 argument.'};const r=pull(args[0]);return r?{out:r}:{err:1,out:"Error response from daemon: pull access denied for "+args[0]+", repository does not exist"}}
+ case"images":return{out:pad("REPOSITORY",24)+pad("TAG",10)+"SIZE\n"+e.images.map(i=>pad(i.split(":")[0],24)+pad(i.split(":")[1],10)+sz(i)).join("\n")};
+ case"run":{const k={env:[],vols:[]};let d=0,img="",i=0;
+  while(i<args.length){const a=args[i];if(a=="-d")d=1;else if(a=="--name")k.name=args[++i];else if(a=="-p")k.p=args[++i];else if(a=="-e")k.env.push(args[++i]);else if(a=="-v")k.vols.push(args[++i]);else if(a=="--network")k.net=args[++i];else if(["--memory","--user","--restart"].includes(a))k[a.slice(2)]=args[++i];else if(!img&&!a.startsWith("-"))img=a;i++}
+  if(!img)return{err:1,out:'"docker run" requires at least 1 argument.'};const f=norm(img),n=img.split(":")[0];
+  if(!has(f)&&!IMGS[n])return{err:1,out:"Unable to find image '"+f+"' locally\ndocker: Error response from daemon: pull access denied for "+img+", repository does not exist."};
+  if(k.name&&find(e,k.name))return{err:1,out:'docker: Error response from daemon: Conflict. The container name "/'+k.name+'" is already in use.'};
+  if(k.net&&!e.nets.includes(k.net))return{err:1,out:"docker: Error response from daemon: network "+k.net+" not found."};
+  const hp=k.p&&k.p.split(":")[0];if(hp&&e.cs.some(c=>c.status=="running"&&c.ports.split("->")[0]==hp))return{err:1,out:"docker: Error response from daemon: Bind for 0.0.0.0:"+hp+" failed: port is already allocated."};
+  let o=has(f)?"":"Unable to find image '"+f+"' locally\n"+pull(img)+"\n";
+  k.vols.forEach(v=>{const s=v.split(":")[0];if(!/^[\/.]/.test(s)&&!e.vols.includes(s))e.vols.push(s)});
+  const fail=/^shop/.test(f)&&!k.env.some(v=>v.startsWith("DB_URL="))?"FATAL: environment variable DB_URL is not set":"";
+  if(!d&&n!="hello-world"&&!fail)o+="(simulated) foreground container ran and was stopped with Ctrl+C. Use -d to keep it running.\n";
+  if(n=="hello-world")o+="Hello from Docker!\nThis message shows that your installation appears to be working correctly.";
+  const c=mk(k.name||rnd(["quirky_whale","sleepy_otter","brave_crab"])+Math.floor(Math.random()*90),f,d&&!fail?"running":"exited",{ports:k.p?k.p.replace(":","->"):"",env:k.env,vols:k.vols,net:k.net||"",mem:k.memory||"",user:k.user||"",fail,bad:f=="myapp:2.0"});
+  return{out:d?c.id:o.trim(),ran:1}}
+ case"ps":{const all=args.includes("-a");return{out:pad("CONTAINER ID",14)+pad("IMAGE",16)+pad("STATUS",20)+pad("PORTS",12)+"NAMES\n"+e.cs.filter(c=>all||c.status=="running").map(c=>pad(c.id.slice(0,12),14)+pad(c.image,16)+pad(c.status=="running"?(c.bad?"Up (unhealthy)":"Up"):"Exited",20)+pad(c.ports,12)+c.name).join("\n")}}
+ case"stop":case"start":case"restart":{if(!args[0])return{err:1,out:'"docker '+sub+'" requires at least 1 argument.'};const c=find(e,args[0]);if(!c)return nf(args[0]);c.status=sub=="stop"||c.fail?"exited":"running";return{out:c.name}}
+ case"rm":{const c=find(e,args[args.length-1]||"");if(!c)return nf(args[args.length-1]||"");if(c.status=="running"&&!args.includes("-f"))return{err:1,out:"Error response from daemon: cannot remove container: container is running: stop the container before removing or force remove"};e.cs.splice(e.cs.indexOf(c),1);return{out:c.name}}
+ case"rmi":{const f=norm(args[0]||"");if(!has(f))return{err:1,out:"Error response from daemon: No such image: "+f};if(e.cs.some(c=>c.image==f))return{err:1,out:"Error response from daemon: conflict: unable to remove repository reference "+f+" (must force) - container is using its referenced image"};e.images.splice(e.images.indexOf(f),1);return{out:"Untagged: "+f+"\nDeleted: sha256:"+hex()+hex()}}
+ case"logs":{const c=find(e,args[0]||"");if(!c)return nf(args[0]||"");e.saw=1;return{out:c.fail||(c.bad?"ERROR: migration 0007 failed in release 2.0\nhealthcheck: GET /health -> 500 (simulated)":c.image.startsWith("hello")?"Hello from Docker!":c.status=="running"?"/docker-entrypoint.sh: Configuration complete; ready for start up\n127.0.0.1 - GET / 200":"/docker-entrypoint.sh: Launching\nnginx: [emerg] stopped by signal (simulated)")}}
+ case"inspect":{const c=find(e,args[0]||"");if(!c)return nf(args[0]||"");return{out:JSON.stringify([{Id:c.id,Name:"/"+c.name,Image:c.image,State:{Status:c.status,Running:c.status=="running"},Ports:c.ports||"none",Env:c.env,Mounts:c.vols,Network:c.net||"bridge",Memory:c.mem||"unlimited",User:c.user||"root"}],null,2)}}
+ case"exec":{const c=find(e,args[0]||"");if(!c)return nf(args[0]||"");if(c.status!="running")return{err:1,out:"Error response from daemon: container "+c.name+" is not running"};return{out:"(simulated) ran '"+args.slice(1).join(" ")+"' inside "+c.name}}
+ case"build":{const ti=args.indexOf("-t"),tag=ti>=0&&args[ti+1]?norm(args[ti+1]):"";if(!tag)return{err:1,out:"Please add a tag, e.g. docker build -t myapp ."};
+  const ins=(e.df||"").split("\n").map(l=>l.trim()).filter(l=>l&&!l.startsWith("#")),kw=ins.map(l=>l.split(/\s+/)[0].toUpperCase());
+  if(!ins.length)return{err:1,out:"failed to read dockerfile: this level has no Dockerfile"};if(kw[0]!="FROM")return{err:1,out:"ERROR: Dockerfile must start with FROM"};
+  const miss=(e.need||[]).filter(k=>k=="CMD"?!(kw.includes("CMD")||kw.includes("ENTRYPOINT")):!kw.includes(k));
+  if(miss.length)return{err:1,out:"ERROR: Dockerfile is missing: "+miss.join(", ")+"\nHint: finish the Dockerfile in the editor, then build again."};
+  const base=ins[0].split(/\s+/)[1]||"",mb=kw.filter(k=>k=="FROM").length>1?90:/slim|alpine/.test(base)?150:1020;
+  e.sz[tag]=mb>=1000?(mb/1000).toFixed(2)+"GB":mb+"MB";e.meta[tag]={mb,nonroot:ins.some(l=>/^USER\s+(?!root\b)\S+/i.test(l))};if(!has(tag))e.images.push(tag);
+  return{out:"[+] Building (simulated)\n"+ins.filter(l=>/^(FROM|COPY|RUN)/i.test(l)).map(l=>" => "+l.slice(0,48)).join("\n")+"\nSuccessfully tagged "+tag+" ("+e.sz[tag]+")"}}
+ case"tag":{const a=norm(args[0]||""),b=args[1]||"";if(!has(a))return{err:1,out:"Error response from daemon: No such image: "+a};if(!b||b!=b.toLowerCase())return{err:1,out:"Error parsing reference: use a lowercase name like yourname/myapp:1.0"};const f=norm(b);if(!has(f))e.images.push(f);e.sz[f]=sz(a);return{out:"Tagged "+a+" as "+f}}
+ case"login":e.reg=1;return{out:"Login Succeeded (simulated, no real password needed)"};
+ case"push":{const f=norm(args[0]||"");if(!e.reg)return{err:1,out:"denied: requires authentication. Run docker login first."};if(!has(f))return{err:1,out:"An image does not exist locally with the tag: "+(args[0]||"")};if(!f.includes("/"))return{err:1,out:"denied: requested access to the resource is denied (name it username/repo)"};e.pushed.push(f);return{out:"The push refers to repository [docker.io/"+f.split(":")[0]+"]\n"+hex().slice(0,12)+": Pushed\n"+f.split(":")[1]+": digest: sha256:"+hex()+hex()}}
+ case"network":case"volume":{const ls_=sub=="network"?e.nets:e.vols;if(args[0]=="create"&&args[1]){if(ls_.includes(args[1]))return{err:1,out:"Error: "+sub+" "+args[1]+" already exists"};ls_.push(args[1]);return{out:args[1]}}
+  if(args[0]=="ls")return{out:(sub=="network"?pad("NAME",16)+"DRIVER\n"+pad("bridge",16)+"bridge\n":pad("DRIVER",10)+"VOLUME NAME\n")+ls_.map(n=>sub=="network"?pad(n,16)+"bridge":pad("local",10)+n).join("\n")};
+  return{err:1,out:"Usage: docker "+sub+" create NAME | ls"}}
+ case"compose":{const sv=Object.entries(svc(e.df||"")).filter(x=>x[1].image),cn=n=>"app-"+n+"-1";
+  if(args[0]=="up"){if(!sv.length)return{err:1,out:"no service with an image found in the compose file"};
+   for(const[n,x]of sv){const f=norm(x.image);if(!has(f)&&!pull(x.image))return{err:1,out:"Error: pull access denied for "+x.image}}
+   return{out:sv.map(([n,x])=>{const c=find(e,cn(n));if(c)c.status="running";else mk(cn(n),norm(x.image),"running");return" Container "+cn(n)+"  Started"}).join("\n")}}
+  const mine=e.cs.filter(c=>c.name.startsWith("app-"));
+  if(args[0]=="down"){mine.forEach(c=>e.cs.splice(e.cs.indexOf(c),1));return{out:mine.map(c=>" Container "+c.name+"  Removed").join("\n")||"Nothing to remove"}}
+  if(args[0]=="ps")return{out:pad("NAME",18)+pad("IMAGE",16)+"STATUS\n"+mine.map(c=>pad(c.name,18)+pad(c.image,16)+c.status).join("\n")};
+  if(args[0]=="logs")return{out:mine.map(c=>c.name+"  | ready").join("\n")||"No containers"};
+  return{err:1,out:"Usage: docker compose up -d | down | ps | logs"}}
+ case undefined:return{out:"Usage: docker [COMMAND]. Type help."};
+ default:return{err:1,out:"docker: '"+sub+"' is not a docker command (or isn't supported yet). Type help."}}}
+
+// ---------- curriculum (sample content for levels 1-3) ----------
+const L=[null,
+{t:"Welcome to Docker",e:"🐳",mission:{t:"Works on my laptop!",s:"A developer’s app runs on her laptop but crashes on the server. Prove containers run the same everywhere by running the hello-world container.",obj:[["Run a container from the hello-world image",e=>e.cs.some(c=>c.image.startsWith("hello-world")),"Try: docker run hello-world"]]},
+ les:[["Why Docker exists","<p>Old way: install the app and its libraries by hand on every server. Versions differ, so it <b>works on my machine</b> but breaks elsewhere.</p><p>A <b>container</b> packs the app with everything it needs. Unlike a virtual machine, containers share the host’s kernel, so they are small and start in seconds.</p>"],
+  ["Docker architecture","<p><b>Client</b> (the <code>docker</code> command) talks to the <b>Daemon</b>, which builds and runs containers. Images come from a <b>Registry</b> such as Docker Hub.</p><pre>docker --version\ndocker run hello-world</pre>"]],
+ q:[["What problem do containers mainly solve?",["Slow internet","Apps behaving differently across environments","Writing HTML","Cheap hardware"],1,"Containers bundle the app and dependencies so it runs the same everywhere."],
+  ["Compared with a VM, a container…",["Includes a full guest OS","Shares the host kernel","Needs no image","Cannot run apps"],1,"Containers share the host kernel, so they are lighter than VMs."],
+  ["Which component actually builds and runs containers?",["Docker Daemon","Docker Hub","Browser","Dockerfile"],0,"The daemon does the work; the client just sends it requests."],
+  ["Where do public images live?",["Registry (Docker Hub)","Daemon","Volume","Network"],0,"A registry stores and distributes images."],
+  ["The docker command you type is the…",["Client","Daemon","Registry","Image"],0,"The CLI is the Docker client."],
+  ["Scenario: app works locally, fails on the server. Best fix?",["Reinstall the OS","Ship it as a container image","Email the code","Ignore it"],1,"An image carries the same environment to every server."]]},
+{t:"Meet Docker Images",e:"📦",mission:{t:"Prepare the Nginx image",s:"The team must prepare images for deployment. Pull nginx and alpine, and clean up the unused hello-world image.",obj:[["Pull the nginx image",e=>e.images.includes("nginx:latest"),"docker pull nginx"],["Pull the alpine image",e=>e.images.includes("alpine:latest"),"docker pull alpine"],["Remove the hello-world image",e=>!e.images.includes("hello-world:latest"),"docker rmi hello-world"]]},
+ les:[["What is an image?","<p>An <b>image</b> is a read-only template made of <b>layers</b>. A container is a running copy of an image. Layers are cached, so shared layers download only once.</p>"],
+  ["Tags and Docker Hub","<p>Tags pick a version: <code>nginx:1.25</code>. No tag means <code>latest</code>.</p><pre>docker pull nginx\ndocker images\ndocker rmi alpine</pre>"]],
+ q:[["An image is…",["A running process","A read-only template","A log file","A network"],1,"Images are read-only templates; containers run from them."],
+  ["docker pull nginx downloads which tag?",["latest","1.0","none","stable only"],0,"No tag defaults to latest."],
+  ["Which command lists local images?",["docker ps","docker images","docker logs","docker info"],1,"docker images lists local images."],
+  ["Why are layers useful?",["They are cached and shared","They hide code","They add RAM","They open ports"],0,"Shared cached layers save time and disk."],
+  ["Remove an image with…",["docker rm","docker rmi","docker stop","docker pull"],1,"rmi removes images; rm removes containers."],
+  ["docker pull fails with 'repository does not exist'. Likely cause?",["Wrong image name","Daemon is a VM","Too many layers","Port conflict"],0,"Check the image name spelling and registry."]]},
+{t:"Container Management",e:"🚀",mission:{t:"Restore the web server",s:"The company’s Nginx container <code>web</code> is stopped and the site is down. Investigate and bring it back up.",obj:[["Find the stopped container (docker ps -a)",e=>true,"docker ps -a shows stopped containers"],["Container web is running",e=>e.cs.some(c=>c.name=="web"&&c.status=="running"),"docker start web"]]},
+ les:[["Container lifecycle","<p>A container goes created → running → exited → removed. <code>docker ps</code> shows running ones; add <code>-a</code> to see all.</p><pre>docker run -d --name web nginx\ndocker stop web\ndocker start web\ndocker rm web</pre>"],
+  ["Logs and inspect","<p>When something breaks, read <code>docker logs web</code> first, then <code>docker inspect web</code> for config and state. A running container must be stopped before <code>docker rm</code>.</p>"]],
+ q:[["Show stopped containers too:",["docker ps","docker ps -a","docker images","docker top"],1,"-a includes exited containers."],
+  ["Run in the background with…",["-d","-p","-v","-q"],0,"-d means detached."],
+  ["First step for a crashing container?",["Delete it","Read docker logs","Reinstall Docker","Reboot"],1,"Logs usually show the cause."],
+  ["Remove a running container safely:",["docker rm directly","docker stop then docker rm","docker rmi","docker pull"],1,"Stop it first (or use rm -f)."],
+  ["docker restart does what?",["Stops then starts","Deletes","Pulls image","Builds image"],0,"It stops and starts the container."],
+  ["Scenario: site down, container exited. Fix?",["docker start web","docker rmi nginx","docker info","docker pull"],0,"Starting the exited container restores it."]]}];
+const UP=(e,n)=>e.cs.some(c=>c.name==n&&c.status=="running");
+L.push(
+{t:"Become a Dockerfile Builder",e:"🏗️",mission:{t:"Containerize the Python app",s:"Finish the Dockerfile in the editor, build it as <code>myapp</code>, then run it.",edn:"Dockerfile",need:["WORKDIR","COPY","RUN","EXPOSE","CMD"],ed:"FROM python:3.12-slim\n# TODO: add WORKDIR /app, COPY . ., RUN pip install -r requirements.txt, EXPOSE 5000 and CMD [\"python\",\"app.py\"]\n",
+ obj:[["Build the image myapp",e=>e.images.includes("myapp:latest"),"Complete the Dockerfile, then: docker build -t myapp ."],["Run a container from myapp",e=>e.cs.some(c=>c.image=="myapp:latest"&&c.status=="running"),"docker run -d -p 5000:5000 myapp"]]},
+ les:[["Dockerfile basics","<p><code>FROM</code> picks the base image, <code>WORKDIR</code> sets the folder, <code>COPY</code> adds files and <code>RUN</code> executes commands while building.</p>"],["CMD, ENTRYPOINT, EXPOSE","<p><code>EXPOSE</code> documents a port. <code>CMD</code> is the default start command and <code>ENTRYPOINT</code> the fixed executable. Build with <code>docker build -t myapp .</code></p>"]],
+ q:[["Which instruction sets the base image?",["FROM","RUN","COPY","CMD"],0,"Every Dockerfile starts with FROM."],["RUN executes…",["While the image is built","Only at container start","Never","On the registry"],0,"RUN happens at build time; CMD at start."],["Build an image tagged myapp:",["docker build -t myapp .","docker make myapp","docker run myapp .","docker tag build"],0,"docker build -t NAME PATH."],["EXPOSE 5000 …",["Documents the app’s port","Publishes it on the host","Starts the app","Opens the firewall"],0,"Publishing needs -p at run time."],["Which gives the default start command?",["CMD","FROM","WORKDIR","EXPOSE"],0,"CMD defines the default command."]]},
+{t:"Ports and Networking",e:"🌐",mission:{t:"The site that nobody can open",s:"The container <code>site</code> is running but users can’t reach it. Publish it on host port 8080, then create a private network <code>appnet</code> with a container on it.",
+ obj:[["Container site runs with port 8080 → 80",e=>e.cs.some(c=>c.name=="site"&&c.status=="running"&&c.ports=="8080->80"),"docker rm -f site, then docker run -d --name site -p 8080:80 nginx"],["Network appnet exists with a container attached",e=>e.nets.includes("appnet")&&e.cs.some(c=>c.net=="appnet"),"docker network create appnet, then docker run -d --network appnet nginx"]]},
+ les:[["Port mapping","<p>A container port is private until you publish it. <code>-p 8080:80</code> maps host port 8080 to container port 80, then you browse to localhost:8080.</p>"],["Networks and DNS","<p>Containers on the same user-defined network reach each other by name through Docker’s DNS. Create one with <code>docker network create appnet</code> and join with <code>--network appnet</code>.</p>"]],
+ q:[["-p 8080:80 means…",["Host 8080 to container 80","Container 8080 to host 80","Both use 80","Block port 80"],0,"Format is HOST:CONTAINER."],["Containers on a user-defined network find each other by…",["Container name","Image ID","Volume name","Host MAC"],0,"Built-in DNS resolves container names."],["Site runs but the browser can’t open it. Check first:",["Port mapping in docker ps","docker rmi","The FROM line","Volume size"],0,"No published port means no access from outside."],["Create a network:",["docker network create appnet","docker net new appnet","docker create appnet","docker run network"],0,"Use docker network create."],["Two containers can’t publish the same…",["Host port","Image","Tag","Layer"],0,"A host port can be bound only once."]]},
+{t:"Volumes and Storage",e:"💾",mission:{t:"The vanishing database",s:"A database loses its data when its container is deleted. Create a named volume <code>dbdata</code> and run Postgres with it mounted.",
+ obj:[["Create the volume dbdata",e=>e.vols.includes("dbdata"),"docker volume create dbdata"],["Run Postgres with dbdata mounted",e=>e.cs.some(c=>c.status=="running"&&c.vols.some(v=>v.startsWith("dbdata:/var/lib/postgresql/data"))),"docker run -d --name db -e POSTGRES_PASSWORD=pw -v dbdata:/var/lib/postgresql/data postgres"]]},
+ les:[["Containers forget","<p>Files written inside a container vanish when it is removed. Keep data in a <b>named volume</b> (managed by Docker) or a <b>bind mount</b> (a host folder).</p>"],["Using volumes","<pre>docker volume create dbdata\ndocker run -d -v dbdata:/var/lib/postgresql/data postgres</pre><p>Back up with a database dump or by copying the volume’s data.</p>"]],
+ q:[["Data in a container’s writable layer is…",["Lost when the container is removed","Always kept","Stored in the registry","Encrypted"],0,"Use volumes for persistence."],["A named volume is…",["Managed by Docker","A host folder you choose","A network","An image layer"],0,"Docker manages named volumes."],["A bind mount maps…",["A host path into the container","A port","A registry","An env var"],0,"Bind mounts expose host folders."],["Persist Postgres data with…",["-v dbdata:/var/lib/postgresql/data","-p 5432","--rm","-e DATA=1"],0,"Mount the volume at the data directory."],["A safe backup idea:",["Dump the database or copy the volume","Delete the volume","Restart Docker","Rebuild the image"],0,"Always keep a copy outside the container."]]},
+{t:"Docker Compose",e:"⚙️",mission:{t:"Launch the full stack",s:"Deploy a web app with a database and Redis. Complete the compose file, then start everything with one command.",edn:"compose.yaml",ed:"services:\n  web:\n    image: nginx\n    ports:\n      - '8080:80'\n  # TODO: add a db service (image: postgres) and a redis service (image: redis)\n",
+ obj:[["web is running",e=>UP(e,"app-web-1"),"docker compose up -d"],["db is running",e=>UP(e,"app-db-1"),"Add a db: service with image: postgres, then docker compose up -d"],["redis is running",e=>UP(e,"app-redis-1"),"Add a redis: service with image: redis"]]},
+ les:[["What is Compose?","<p>Compose describes many containers in one YAML file: <code>services</code>, plus optional <code>networks</code> and <code>volumes</code>. Variables go under <code>environment:</code>.</p>"],["Compose commands","<pre>docker compose up -d\ndocker compose ps\ndocker compose logs\ndocker compose down</pre>"]],
+ q:[["Compose files are written in…",["YAML","XML","Bash","Python"],0,"Compose uses YAML."],["Start every service in the background:",["docker compose up -d","docker compose run","docker up","docker start all"],0,"up -d starts the stack detached."],["Stop and remove the stack:",["docker compose down","docker compose pause","docker rmi","docker compose ls"],0,"down removes the containers."],["Each container is defined under…",["services","layers","hosts","images"],0,"services lists the containers."],["Set environment variables with…",["environment","build-args","restart","volumes_from"],0,"Use the environment key."]]},
+{t:"Docker Registry",e:"📤",mission:{t:"Publish version 1.0",s:"The team wants to publish its image. Log in, tag <code>myapp</code> with your username and push version 1.0.",
+ obj:[["Log in to the registry",e=>e.reg,"docker login"],["Tag the image as yourname/myapp:1.0",e=>e.images.some(i=>/^[a-z0-9_]+\/myapp:1\.0$/.test(i)),"docker tag myapp yourname/myapp:1.0"],["Push the image",e=>e.pushed.some(i=>/^[a-z0-9_]+\/myapp:1\.0$/.test(i)),"docker push yourname/myapp:1.0"]]},
+ les:[["Registries","<p>A registry stores images. Docker Hub is public; companies often run private ones. Names look like <code>username/app:tag</code>.</p>"],["Tag and push","<pre>docker login\ndocker tag myapp yourname/myapp:1.0\ndocker push yourname/myapp:1.0</pre><p>Use access tokens, never passwords baked into images.</p>"]],
+ q:[["A pushed image name must include…",["Your username or namespace","A volume","The host IP","A network"],0,"Format: namespace/repo:tag."],["Tag an image:",["docker tag SOURCE TARGET","docker label","docker rename","docker mark"],0,"docker tag SOURCE TARGET."],["Before pushing you must…",["docker login","docker prune","docker inspect","docker build -d"],0,"Pushing needs authentication."],["Safer than a password for CI:",["An access token","Password in the Dockerfile","Sharing your account","No login"],0,"Tokens can be limited and revoked."],["A private registry is used to…",["Keep company images internal","Speed up RAM","Replace Git","Run containers"],0,"It restricts who can pull images."]]},
+{t:"Docker Troubleshooting",e:"🔧",mission:{t:"Production is failing",s:"The <code>shop</code> container keeps exiting. Read its logs, find the root cause and bring it back with the right setting.",
+ obj:[["Read the logs",e=>e.saw,"docker logs shop"],["shop runs with DB_URL set",e=>e.cs.some(c=>c.name=="shop"&&c.status=="running"&&c.env.some(v=>v.startsWith("DB_URL="))),"docker rm shop, then docker run -d --name shop -e DB_URL=postgres://db/shop shop:1.0"]]},
+ les:[["Troubleshooting workflow","<p>1) <code>docker ps -a</code> for state. 2) <code>docker logs</code> for the error. 3) <code>docker inspect</code> for config. 4) Fix the cause, then run again.</p>"],["Common failures","<p>Exits at once: missing env var or bad CMD. Pull error: wrong name or no login. Port in use: pick another host port. Restarting a broken container won’t fix it.</p>"]],
+ q:[["A container exits immediately. Look first at…",["docker logs","docker rmi","docker push","docker tag"],0,"Logs usually show the cause."],["‘port is already allocated’ means…",["The host port is in use","The image is missing","There is no volume","DNS failed"],0,"Choose a different host port."],["Restarting a container with a missing env var…",["Fails again until fixed","Always works","Downloads the variable","Deletes the image"],0,"Fix the root cause first."],["Show a container’s full configuration:",["docker inspect","docker info","docker images","docker login"],0,"inspect shows env, mounts, network."],["Pull says ‘repository does not exist’. Check…",["The image name","The CPU","The volume","The log driver"],0,"Usually a typo or private repo."]]},
+{t:"Security and Optimization",e:"🔐",mission:{t:"Shrink and secure the image",s:"The image is over 1 GB and runs as root. Edit the Dockerfile to use a slim base and a non-root user, build <code>myapp:secure</code>, then run it with a memory limit.",edn:"Dockerfile",need:["COPY","CMD"],ed:"FROM python:3.12\nCOPY . .\nRUN pip install -r requirements.txt\nCMD [\"python\",\"app.py\"]\n",
+ obj:[["myapp:secure is under 200MB",e=>e.meta&&e.meta["myapp:secure"]&&e.meta["myapp:secure"].mb<200,"Use FROM python:3.12-slim, then docker build -t myapp:secure ."],["Image runs as a non-root USER",e=>e.meta&&e.meta["myapp:secure"]&&e.meta["myapp:secure"].nonroot,"Add the line: USER appuser"],["Run it with a memory limit",e=>e.cs.some(c=>c.image=="myapp:secure"&&c.status=="running"&&c.mem),"docker run -d --memory 256m myapp:secure"]]},
+ les:[["Smaller images","<p>Use slim or alpine bases and multi-stage builds (<code>FROM x AS build</code>, then copy only the result). Smaller images pull faster and have fewer vulnerabilities.</p>"],["Safer containers","<p>Add <code>USER appuser</code> so the app is not root. Keep secrets out of images and git; use a secrets manager. Limit resources with <code>--memory</code> and scan images for known CVEs.</p>"]],
+ q:[["Why run as non-root?",["Limits damage if the app is hacked","Faster build","Smaller image","Needed for ports"],0,"Least privilege reduces risk."],["A multi-stage build helps by…",["Shipping only what is needed","Adding layers","Removing FROM","Running two apps"],0,"Build tools stay out of the final image."],["Where should secrets live?",["A secrets manager","Dockerfile ENV","The README","An image tag"],0,"Never bake secrets into images."],["Limit memory with…",["--memory 256m","-p 256","-v 256m","--tag 256"],0,"--memory caps RAM usage."],["A slim base image gives…",["Smaller size and less attack surface","More RAM","Root access","Auto backups"],0,"Fewer packages, fewer risks."]]},
+{t:"Docker CI/CD",e:"🔄",mission:{t:"Automate the release",s:"Write a GitHub Actions workflow that tests the code, builds the image and pushes it. Then push your code to trigger it.",edn:".github/workflows/ci.yml",ed:"name: ci\n# TODO: add the trigger (on: push) and steps for a test, docker build and docker push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n",
+ obj:[["Pipeline passes after git push",e=>e.pipe,"Add on: push, run: pytest, run: docker build -t myapp ., run: docker push myapp. Then type: git push origin main"]]},
+ les:[["CI/CD in short","<p>CI runs tests on every change; CD ships passing builds. Workflows live in <code>.github/workflows</code> and start on events such as <code>on: push</code>.</p>"],["A Docker pipeline","<p>Typical steps: checkout, test, <code>docker build</code>, login, <code>docker push</code>. Tag images with the commit SHA or a version so every release is traceable.</p>"]],
+ q:[["A workflow that runs on every push uses…",["on: push","on: never","run: push","jobs: git"],0,"on: push is the trigger."],["Why test before building?",["Don’t ship broken code","Smaller image","Free storage","Faster DNS"],0,"Failing tests should stop the release."],["Good image tag for traceability:",["Commit SHA or version","Always latest","A random word","None"],0,"You can trace and roll back."],["Workflow files live in…",[".github/workflows","/etc/docker","src/tests","node_modules"],0,"GitHub reads that folder."],["CD stands for…",["Continuous delivery or deployment","Container data","Code docker","Command deploy"],0,"It automates releasing."]]},
+{t:"Production and Rollback",e:"🏆",mission:{t:"Release 2.0 is broken",s:"Version 2.0 is live but unhealthy. Find out why from the logs, then restore the last known good version, 1.0.",
+ obj:[["Investigate the logs",e=>e.saw,"docker ps, then docker logs app"],["app runs version 1.0 and is healthy",e=>e.cs.some(c=>c.name=="app"&&c.status=="running"&&c.image=="myapp:1.0"&&!c.bad),"docker rm -f app, then docker run -d --name app myapp:1.0"]]},
+ les:[["Safe deployments","<p>Keep versioned tags (<code>1.0</code>, <code>2.0</code>), not only <code>latest</code>. Health checks show whether a release works; logs and monitoring show why it doesn’t.</p>"],["Rollback","<p>If a release fails, redeploy the previous known-good tag first, then investigate. Write and test your rollback plan before you need it.</p>"]],
+ q:[["Best first move when a release breaks production?",["Roll back to the last good version","Delete all logs","Wait a week","Rebuild latest blindly"],0,"Restore service, then investigate."],["Why use version tags, not only latest?",["You can roll back to an exact version","Smaller images","Faster pulls","Free hosting"],0,"latest moves; version tags don’t."],["A health check shows…",["Whether the app is working","Disk colour","Image size","Registry name"],0,"It reports app health."],["After rolling back you should…",["Investigate the root cause","Ignore it","Delete 1.0","Disable monitoring"],0,"Fix the cause before redeploying."],["Which gives the failure reason?",["Logs","Image tag","Port number","Volume name"],0,"Logs explain errors."]]}
+);
+const COMING=["Dockerfile Builder","Ports & Networking","Volumes & Storage","Docker Compose","Registry","Troubleshooting","Security & Optimization","CI/CD","Production & Rollback"];
+const unlocked=n=>n==1||S.done[n-1];
+const lvDone=n=>L[n].les.every((_,i)=>S.lessons[n+"_"+i])&&S.missions[n]&&(S.best[n]||0)>=80;
+
+// ---------- views ----------
+const $=id=>document.getElementById(id);let view="home",cur=1,tab="les",quiz=null,hist=[],hi=0;
+function head(){$("hx").textContent="⚡ "+S.xp+" XP";$("hc").textContent="💰 "+S.coins;$("ha").textContent="🏆 "+Object.keys(S.ach).length+"/"+Object.keys(ACH).length+" · 🔥 "+S.streak}
+function go(v,n){view=v;if(n)cur=n;tab="les";quiz=null;draw()}
+function draw(){head();const a=$("app");if(view=="home")return home(a);level(a)}
+function home(a){const d=Object.keys(S.done).length;
+ let m="";for(let n=1;n<=12;n++){const st=S.done[n]?"done":unlocked(n)?"cur":"lock";m+=`<button class="lv ${st}" ${unlocked(n)?"":"disabled"} onclick="go('level',${n})"><h3>${S.done[n]?"✅":unlocked(n)?"▶️":"🔒"} Level ${n} ${L[n].e}</h3>${L[n].t}<br><small>${S.done[n]?"Completed":unlocked(n)?"Ready to play":"Locked: pass Level "+(n-1)}</small></button>`}
+ let ac="";for(const k in ACH)ac+=`<span class="chip" style="opacity:${S.ach[k]?1:.4}">${ACH[k][0]} ${ACH[k][1]}</span> `;
+ const nx=[1,2,3,4,5,6,7,8,9,10,11,12].find(n=>!S.done[n]&&unlocked(n))||12;
+ a.innerHTML=`<div class="hero"><div class="whale">🐳</div><div><h1>Learn Docker. Break Containers. Fix Everything.</h1><p>Hands-on missions in a simulated Docker terminal. Pass each assessment with 80% to unlock the next level.</p><button onclick="go('level',${nx})">Continue learning</button></div></div>
+ <div class="card"><b>Progress: ${d}/12 levels</b><div class="bar"><i style="width:${d/12*100}%"></i></div></div><h2>Docker World</h2><div class="map">${m}</div><h2>Achievements</h2><div class="card">${ac}</div>
+ <p><small>All 12 levels are playable (sample content). Progress saves in this browser only. <a href="#" onclick="if(confirm_()){S={xp:0,coins:0,lessons:{},missions:{},best:{},done:{},ach:{},ledger:{},env:{},streak:0,last:''};save();draw()}return false" style="color:var(--mu)">Reset progress</a></small></p>`}
+let rc=false;function confirm_(){if(rc){rc=false;return true}rc=true;toast("Click Reset again to confirm");setTimeout(()=>rc=false,4000);return false}
+function level(a){const n=cur,D=L[n];
+ a.innerHTML=`<button class="g" onclick="go('home')">← Map</button><h1>${D.e} Level ${n}: ${D.t}</h1>
+ <div class="tabs">${[["les","📖 Lessons"],["mis","🖥️ Mission"],["quiz","📝 Assessment"]].map(t=>`<button class="g ${tab==t[0]?"on":""}" onclick="tab='${t[0]}';quiz=null;draw()">${t[1]}</button>`).join("")}</div><div id="pane"></div>`;
+ ({les:lessons,mis:mission,quiz:quizv})[tab]($("pane"),n,D)}
+function lessons(p,n,D){p.innerHTML=D.les.map((l,i)=>`<div class="card"><h3>${l[0]}</h3>${l[1]}<button ${S.lessons[n+"_"+i]?"disabled":""} onclick="doneLesson(${n},${i})">${S.lessons[n+"_"+i]?"✔ Completed":"Mark complete (+20 XP)"}</button></div>`).join("")}
+function doneLesson(n,i){S.lessons[n+"_"+i]=1;award("les_"+n+"_"+i,20,5,"lesson");ach("newbie");chkLevel(n);draw()}
+function mission(p,n,D){const M=D.mission;if(!S.env[n])S.env[n]=newEnv(n);
+ p.innerHTML=`<div class="card"><h3>${M.t}</h3><p>${M.s}</p><ul id="obj"></ul>${M.ed?`<b>${M.edn}</b><textarea id="ed" rows="8" spellcheck="false" aria-label="${M.edn}" style="width:100%;background:#05080f;color:#67e8f9;border:1px solid #334155;border-radius:8px;font:13px Consolas,monospace;padding:.5rem" oninput="S.env[${n}].df=this.value;save()">${S.env[n].df}</textarea><br>`:""}<button class="g" onclick="hint()">💡 Hint</button> <button class="g" onclick="S.env[${n}]=newEnv(${n});save();draw()">Reset environment</button></div>
+ <div id="out" role="log"></div><input id="in" autocomplete="off" spellcheck="false" placeholder="Type a docker command, or help" aria-label="Terminal input">`;
+ out("🐳 Simulated Docker terminal. Nothing runs on a real machine. Type help.","prm");updObj(n);const i=$("in");i.focus();
+ i.onkeydown=ev=>{if(ev.key=="Enter"){run(n,i.value);i.value=""}else if(ev.key=="ArrowUp"&&hist.length){hi=Math.max(0,hi-1);i.value=hist[hi]||""}else if(ev.key=="ArrowDown"){hi=Math.min(hist.length,hi+1);i.value=hist[hi]||""}
+  else if(ev.key=="Tab"){ev.preventDefault();const c=["docker ps","docker ps -a","docker images","docker pull ","docker run -d ","docker stop ","docker start ","docker logs ","docker inspect ","docker rm ","docker rmi "].find(x=>x.startsWith(i.value)&&i.value);if(c)i.value=c}}}
+function out(t,c){const o=$("out");if(!o)return;const d=document.createElement("div");if(c)d.className=c;d.textContent=t;o.appendChild(d);o.scrollTop=o.scrollHeight}
+function updObj(n){const e=S.env[n];$("obj").innerHTML=L[n].mission.obj.map(o=>`<li class="${S.missions[n]||(o[1](e)&&!(n==3&&o[0].startsWith("Find")&&!S.sawPs))?"ok":""}">${o[0]}</li>`).join("")}
+function hint(){const e=S.env[cur];const o=L[cur].mission.obj.find(o=>!o[1](e));out("💡 "+(o?o[2]:"All objectives met!"),"prm")}
+function run(n,line){if(!line.trim())return;out("$ "+line);hist.push(line);hi=hist.length;const e=S.env[n];const w=line.trim().split(/\s+/);
+ if(w[0]=="clear"){$("out").innerHTML="";return}if(w[0]=="help"){out("Supported: docker --version | version | info | pull | images | run [-d] [--name] [-p] | ps [-a] | stop | start | restart | rm | rmi | logs | inspect | exec | build -t | tag | push | login | network | volume | compose up/down/ps/logs | git push\nTip: Tab autocompletes, ↑ shows history.");return}
+ if(w[0]!="docker"&&!(w[0]=="git"&&w[1]=="push")){out("Command not allowed here: "+w[0]+". Only docker commands are simulated. Type help.","err");return}
+ const r=w[0]=="git"?gitpush(e):docker(e,line);out(r.out,r.err?"err":"");if(r.err)out(rnd(MSG.bad),"err");
+ if(r.ran)ach("first");if(n==3&&/^docker\s+ps\s+-a/.test(line))S.sawPs=1;
+ const M=L[n].mission;if(!S.missions[n]&&M.obj.every(o=>o[1](e))&&(n!=3||S.sawPs)){S.missions[n]=1;out(rnd(MSG.ok),"prm");award("mis_"+n,100,25,"mission");if(n==2)ach("img");if(n==3)ach("debug");if(n==4)ach("builder");if(n==5)ach("net");if(n==6)ach("data");chkLevel(n)}
+ save();updObj(n);head()}
+function chkLevel(n){if(!S.done[n]&&lvDone(n)){S.done[n]=1;award("lvl_"+n,150,50,"level complete");toast(rnd(MSG.unl));if(Object.keys(S.done).length>=12)ach("legend")}save();head()}
+// ---------- quiz: 5 random questions, 80% required ----------
+function quizv(p,n,D){if(!quiz){const b=S.best[n];p.innerHTML=`<div class="card"><h3>Final assessment</h3><p>5 random questions. Score 80% or more to pass. Unlimited retries. Best score: <b>${b==null?"none yet":b+"%"}</b></p><p><small>Level completes when all lessons are done, the mission is validated and you pass.</small></p><button onclick="startQ()">Start assessment</button></div>`;return}
+ if(quiz.res){const r=quiz.res;p.innerHTML=`<div class="card"><h2>${r.pct}%: ${r.pct==100?"Perfect score! 🏆":r.pct>=90?"Excellent performance! 🌟":r.pct>=80?"Level passed! ✅":r.pct>=50?"Almost there! Try again":"Keep practising"}</h2>
+ ${quiz.qs.map((q,i)=>`<div class="card"><b>${q[0]}</b><br>Your answer: ${q[1][quiz.a[i]]??"—"} ${quiz.a[i]==q[2]?"✅":"❌"}<br><small>Correct: ${q[1][q[2]]}. ${q[3]}</small></div>`).join("")}
+ ${r.pct<80?`<p>Revise: ${D.les.map(l=>l[0]).join(", ")}.</p>`:""}<button onclick="startQ()">Retry</button></div>`;return}
+ const q=quiz.qs[quiz.i];p.innerHTML=`<div class="card"><small>Question ${quiz.i+1} of ${quiz.qs.length}</small><div class="bar"><i style="width:${quiz.i/quiz.qs.length*100}%"></i></div><h3>${q[0]}</h3>${q[1].map((o,i)=>`<button class="opt ${quiz.a[quiz.i]===i?"sel":""}" onclick="quiz.a[quiz.i]=${i};draw()">${o}</button>`).join("")}<button ${quiz.a[quiz.i]==null?"disabled":""} onclick="nextQ()">${quiz.i==quiz.qs.length-1?"Submit":"Next"}</button></div>`}
+function startQ(){const qs=[...L[cur].q].sort(()=>Math.random()-.5).slice(0,5).map(q=>{const o=q[1].map((t,i)=>[t,i]).sort(()=>Math.random()-.5);return[q[0],o.map(x=>x[0]),o.findIndex(x=>x[1]==q[2]),q[3]]});quiz={qs,i:0,a:[]};draw()}
+function nextQ(){if(quiz.i<quiz.qs.length-1){quiz.i++;return draw()}
+ const c=quiz.qs.filter((q,i)=>quiz.a[i]==q[2]).length,pct=Math.round(c/quiz.qs.length*100);quiz.res={pct};
+ S.best[cur]=Math.max(S.best[cur]||0,pct);if(pct>=80)award("quiz_"+cur,100,20,"quiz passed");if(pct==100){ach("perfect");award("perf_"+cur,50,10,"perfect score")}
+ toast(pct>=80?rnd(MSG.ok):rnd(MSG.bad));chkLevel(cur);save();draw()}
+draw();if(TK)sync();
+</script></body></html>
