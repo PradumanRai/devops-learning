@@ -1,0 +1,135 @@
+[
+  {
+    "id": "QS-8E471098D5",
+    "source": "code",
+    "location": {
+      "file": "app.py",
+      "line": 12
+    },
+    "algorithm": "RSA",
+    "family": "RSA",
+    "key_size_or_curve": "2048",
+    "usage": "unknown",
+    "library": "cryptography",
+    "confidence": 0.95,
+    "evidence": "rsa.generate_private_key(public_exponent=65537, key_size=KEY_BITS)",
+    "rule_id": "PY-CRYPTOGRAPHY-RSA-KEYGEN",
+    "metadata": {}
+  },
+  {
+    "id": "QS-50049966B3",
+    "source": "code",
+    "location": {
+      "file": "app.py",
+      "line": 16
+    },
+    "algorithm": "RSA",
+    "family": "RSA",
+    "key_size_or_curve": "unknown",
+    "usage": "unknown",
+    "library": "cryptography",
+    "confidence": 0.66,
+    "evidence": "rsa.generate_private_key(public_exponent=65537, key_size=bits)",
+    "rule_id": "PY-CRYPTOGRAPHY-RSA-KEYGEN",
+    "metadata": {}
+  },
+  {
+    "id": "QS-BA8F619B83",
+    "source": "code",
+    "location": {
+      "file": "app.py",
+      "line": 20
+    },
+    "algorithm": "ECDSA/ECDH",
+    "family": "ECC",
+    "key_size_or_curve": "SECP256R1",
+    "usage": "unknown",
+    "library": "cryptography",
+    "confidence": 0.95,
+    "evidence": "ec.generate_private_key(ec.SECP256R1())",
+    "rule_id": "PY-CRYPTOGRAPHY-EC-KEYGEN",
+    "metadata": {}
+  },
+  {
+    "id": "QS-50A6D59C55",
+    "source": "code",
+    "location": {
+      "file": "app.py",
+      "line": 24
+    },
+    "algorithm": "DSA",
+    "family": "DSA",
+    "key_size_or_curve": "3072",
+    "usage": "signature",
+    "library": "cryptography",
+    "confidence": 0.95,
+    "evidence": "dsa.generate_private_key(key_size=3072)",
+    "rule_id": "PY-CRYPTOGRAPHY-DSA-KEYGEN",
+    "metadata": {}
+  },
+  {
+    "id": "QS-A86E0A6BBF",
+    "source": "code",
+    "location": {
+      "file": "app.py",
+      "line": 28
+    },
+    "algorithm": "X25519",
+    "family": "ECC",
+    "usage": "key_exchange",
+    "library": "cryptography",
+    "confidence": 0.95,
+    "evidence": "X25519PrivateKey.generate()",
+    "rule_id": "PY-CRYPTOGRAPHY-X25519",
+    "metadata": {}
+  },
+  {
+    "id": "QS-CAC4CAFEC3",
+    "source": "code",
+    "location": {
+      "file": "app.py",
+      "line": 32
+    },
+    "algorithm": "RS256",
+    "family": "RSA",
+    "usage": "signature",
+    "library": "pyjwt",
+    "confidence": 0.9,
+    "evidence": "jwt.encode(payload, key, algorithm=\"RS256\")",
+    "rule_id": "PY-PYJWT-ENCODE",
+    "metadata": {}
+  },
+  {
+    "id": "QS-98D0C84553",
+    "source": "code",
+    "location": {
+      "file": "app.py",
+      "line": 36
+    },
+    "algorithm": "ES256",
+    "family": "ECC",
+    "key_size_or_curve": "P-256",
+    "usage": "signature",
+    "library": "pyjwt",
+    "confidence": 0.9,
+    "evidence": "jwt.decode(token, key, algorithms=[\"ES256\", \"HS256\"])",
+    "rule_id": "PY-PYJWT-DECODE",
+    "metadata": {}
+  },
+  {
+    "id": "QS-7F1EB569ED",
+    "source": "code",
+    "location": {
+      "file": "app.py",
+      "line": 40
+    },
+    "algorithm": "MD5",
+    "family": "OTHER",
+    "usage": "hashing",
+    "library": "hashlib",
+    "confidence": 0.9,
+    "evidence": "hashlib.md5(data)",
+    "rule_id": "PY-HASHLIB-MD5",
+    "metadata": {}
+  }
+]

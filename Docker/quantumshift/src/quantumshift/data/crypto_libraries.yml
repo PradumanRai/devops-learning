@@ -1,0 +1,31 @@
+# Knowledge base of crypto-relevant libraries.
+# pqc_support: none | partial | yes | unknown.  pqc_min_version is left null unless verified.
+# THIS FILE IS CURATED BY HAND AND CAN GO STALE: re-check against each project's release notes
+# and NIST/CycloneDX guidance before relying on it. `last_reviewed` records when it was last edited.
+last_reviewed: "2026-12-10"
+libraries:
+  # ---- PyPI ----
+  - {name: cryptography, ecosystem: pypi, families: [RSA, ECC, DH, DSA], pqc_support: unknown, pqc_min_version: null, note: "pyca/cryptography; verify current ML-KEM/ML-DSA status in release notes."}
+  - {name: pycryptodome, ecosystem: pypi, families: [RSA, ECC, DSA], pqc_support: none, pqc_min_version: null, note: "Classical algorithms only."}
+  - {name: pycryptodomex, ecosystem: pypi, families: [RSA, ECC, DSA], pqc_support: none, pqc_min_version: null, note: "Classical algorithms only."}
+  - {name: pyjwt, ecosystem: pypi, families: [RSA, ECC], pqc_support: none, pqc_min_version: null, note: "JWT algorithms RS*/ES*/PS*/EdDSA are quantum-vulnerable; no PQ JOSE algorithms."}
+  - {name: rsa, ecosystem: pypi, families: [RSA], pqc_support: none, pqc_min_version: null, note: "Pure-Python RSA only."}
+  - {name: ecdsa, ecosystem: pypi, families: [ECC], pqc_support: none, pqc_min_version: null, note: "ECDSA only."}
+  - {name: paramiko, ecosystem: pypi, families: [RSA, ECC, DH], pqc_support: unknown, pqc_min_version: null, note: "SSH client/server; PQ key exchange support unverified."}
+  - {name: pyopenssl, ecosystem: pypi, families: [RSA, ECC, DH, DSA], pqc_support: unknown, pqc_min_version: null, note: "Wrapper over OpenSSL; PQ depends on linked OpenSSL."}
+  - {name: liboqs-python, ecosystem: pypi, families: [], pqc_support: "yes", pqc_min_version: null, note: "Python bindings for liboqs (ML-KEM, ML-DSA, ...). Version requirements: verify upstream."}
+  - {name: oqs, ecosystem: pypi, families: [], pqc_support: "yes", pqc_min_version: null, note: "liboqs-python import name; verify package source."}
+  # ---- npm ----
+  - {name: node-forge, ecosystem: npm, families: [RSA, ECC], pqc_support: none, pqc_min_version: null, note: "Classical algorithms only."}
+  - {name: jsonwebtoken, ecosystem: npm, families: [RSA, ECC], pqc_support: none, pqc_min_version: null, note: "No post-quantum JWT algorithms."}
+  - {name: jose, ecosystem: npm, families: [RSA, ECC], pqc_support: none, pqc_min_version: null, note: "JOSE with classical algorithms."}
+  - {name: elliptic, ecosystem: npm, families: [ECC], pqc_support: none, pqc_min_version: null, note: "ECC only."}
+  - {name: node-rsa, ecosystem: npm, families: [RSA], pqc_support: none, pqc_min_version: null, note: "RSA only."}
+  - {name: tweetnacl, ecosystem: npm, families: [ECC], pqc_support: none, pqc_min_version: null, note: "Curve25519/Ed25519 only."}
+  - {name: crypto-js, ecosystem: npm, families: [], pqc_support: none, pqc_min_version: null, note: "Symmetric and hash primitives; check for MD5/SHA-1 usage."}
+  - {name: "@noble/post-quantum", ecosystem: npm, families: [], pqc_support: "yes", pqc_min_version: null, note: "Post-quantum algorithms in JS; verify audit status."}
+  # ---- Go ----
+  - {name: golang.org/x/crypto, ecosystem: go, families: [RSA, ECC, DH], pqc_support: unknown, pqc_min_version: null, note: "Check Go standard library crypto/mlkem availability for your Go version."}
+  - {name: github.com/cloudflare/circl, ecosystem: go, families: [], pqc_support: "yes", pqc_min_version: null, note: "Includes post-quantum KEMs and signatures."}
+  - {name: github.com/dgrijalva/jwt-go, ecosystem: go, families: [RSA, ECC], pqc_support: none, pqc_min_version: null, note: "Unmaintained; classical JWT algorithms."}
+  - {name: github.com/golang-jwt/jwt, ecosystem: go, families: [RSA, ECC], pqc_support: none, pqc_min_version: null, note: "Classical JWT algorithms."}

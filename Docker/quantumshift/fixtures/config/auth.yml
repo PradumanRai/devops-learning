@@ -1,0 +1,4 @@
+jwt:
+  algorithm: RS256
+  issuer: example
+  secret: "AKIAABCDEFGHIJKLMNOP"
