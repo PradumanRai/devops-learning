@@ -1,0 +1,47 @@
+# Configurable risk weights. Every number here is an ASSUMPTION you can tune; see docs/risk.md.
+# score = 100 * vulnerability * usage * lifetime * exposure * sensitivity * (0.5 + 0.5*confidence)
+vulnerability:           # how exposed the algorithm family is to quantum or classical attack (0..1)
+  RSA: 1.0               # Shor's algorithm
+  ECC: 1.0               # Shor's algorithm
+  DH: 1.0
+  DSA: 1.0
+  SHA: 0.15              # Grover only; SHA-1 gets a bump for classical collision weakness
+  AES: 0.1               # Grover halves effective key strength
+  OTHER: 0.3             # unknown or classically weak (e.g. MD5)
+algorithm_overrides:     # exact algorithm names (upper-case) that override the family value
+  MD5: 0.5
+  SHA-1: 0.5
+  X25519MLKEM768: 0.0    # hybrid post-quantum groups
+  SECP256R1MLKEM768: 0.0
+  SECP384R1MLKEM1024: 0.0
+small_rsa_bits: 2048     # RSA/DH/DSA below this size also fail classically; adds the bump below
+small_key_bump: 0.0      # (vulnerability is already 1.0; kept for future use)
+usage:                   # how much harm a break causes for this usage (0..1)
+  key_exchange: 1.0      # harvest-now-decrypt-later applies
+  encryption: 0.9
+  unknown: 0.7
+  signature: 0.6         # forging needs a quantum computer at signing/verification time
+  kdf: 0.3
+  hashing: 0.3
+lifetime_sensitivity:    # how strongly data lifetime (Mosca) applies to this usage (0..1)
+  key_exchange: 1.0
+  encryption: 1.0
+  unknown: 0.8
+  signature: 0.5
+  kdf: 0.3
+  hashing: 0.3
+exposure:
+  public: 1.0
+  unknown: 0.85
+  internal: 0.7
+sensitivity:
+  critical: 1.0
+  high: 1.0
+  medium: 0.8
+  low: 0.6
+hybrid_offered_factor: 0.5   # multiplier when a TLS endpoint also offers a hybrid PQC group
+severity_thresholds:         # minimum score for each severity
+  CRITICAL: 70
+  HIGH: 45
+  MEDIUM: 20
+  LOW: 5

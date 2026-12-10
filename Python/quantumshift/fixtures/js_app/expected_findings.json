@@ -1,0 +1,136 @@
+[
+  {
+    "id": "QS-50F9148813",
+    "source": "code",
+    "location": {
+      "file": "client.ts",
+      "line": 5
+    },
+    "algorithm": "RSA",
+    "family": "RSA",
+    "key_size_or_curve": "3072",
+    "usage": "unknown",
+    "library": "node:crypto",
+    "confidence": 0.95,
+    "evidence": "generateKeyPairSync('rsa', { modulusLength: size })",
+    "rule_id": "JS-NODE-GENERATEKEYPAIR",
+    "metadata": {}
+  },
+  {
+    "id": "QS-DC3B3EF072",
+    "source": "code",
+    "location": {
+      "file": "server.js",
+      "line": 9
+    },
+    "algorithm": "RSA",
+    "family": "RSA",
+    "key_size_or_curve": "2048",
+    "usage": "unknown",
+    "library": "node:crypto",
+    "confidence": 0.95,
+    "evidence": "crypto.generateKeyPairSync('rsa', { modulusLength: BITS })",
+    "rule_id": "JS-NODE-GENERATEKEYPAIR",
+    "metadata": {}
+  },
+  {
+    "id": "QS-30097257AC",
+    "source": "code",
+    "location": {
+      "file": "server.js",
+      "line": 13
+    },
+    "algorithm": "ECDSA/ECDH",
+    "family": "ECC",
+    "key_size_or_curve": "P-256",
+    "usage": "unknown",
+    "library": "node:crypto",
+    "confidence": 0.95,
+    "evidence": "crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' })",
+    "rule_id": "JS-NODE-GENERATEKEYPAIR",
+    "metadata": {}
+  },
+  {
+    "id": "QS-415968C2AD",
+    "source": "code",
+    "location": {
+      "file": "server.js",
+      "line": 17
+    },
+    "algorithm": "DH",
+    "family": "DH",
+    "key_size_or_curve": "2048",
+    "usage": "key_exchange",
+    "library": "node:crypto",
+    "confidence": 0.9,
+    "evidence": "crypto.createDiffieHellman(2048)",
+    "rule_id": "JS-NODE-DIFFIEHELLMAN",
+    "metadata": {}
+  },
+  {
+    "id": "QS-E913F6291A",
+    "source": "code",
+    "location": {
+      "file": "server.js",
+      "line": 21
+    },
+    "algorithm": "RS256",
+    "family": "RSA",
+    "usage": "signature",
+    "library": "jsonwebtoken",
+    "confidence": 0.9,
+    "evidence": "jwt.sign(payload, key, { algorithm: 'RS256' })",
+    "rule_id": "JS-JSONWEBTOKEN-SIGN",
+    "metadata": {}
+  },
+  {
+    "id": "QS-26BE3D12B2",
+    "source": "code",
+    "location": {
+      "file": "server.js",
+      "line": 25
+    },
+    "algorithm": "ES256",
+    "family": "ECC",
+    "key_size_or_curve": "P-256",
+    "usage": "signature",
+    "library": "jsonwebtoken",
+    "confidence": 0.9,
+    "evidence": "jwt.verify(token, key, { algorithms: ['ES256'] })",
+    "rule_id": "JS-JSONWEBTOKEN-VERIFY",
+    "metadata": {}
+  },
+  {
+    "id": "QS-26F11D634B",
+    "source": "code",
+    "location": {
+      "file": "server.js",
+      "line": 29
+    },
+    "algorithm": "SHA-1",
+    "family": "SHA",
+    "usage": "hashing",
+    "library": "node:crypto",
+    "confidence": 0.9,
+    "evidence": "crypto.createHash('sha1')",
+    "rule_id": "JS-NODE-CREATEHASH-WEAK",
+    "metadata": {}
+  },
+  {
+    "id": "QS-356B7A4E03",
+    "source": "code",
+    "location": {
+      "file": "server.js",
+      "line": 33
+    },
+    "algorithm": "RSA",
+    "family": "RSA",
+    "key_size_or_curve": "4096",
+    "usage": "unknown",
+    "library": "node-forge",
+    "confidence": 0.95,
+    "evidence": "forge.pki.rsa.generateKeyPair({ bits: 4096 })",
+    "rule_id": "JS-NODEFORGE-RSA",
+    "metadata": {}
+  }
+]

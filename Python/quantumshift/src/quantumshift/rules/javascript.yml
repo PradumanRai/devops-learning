@@ -1,0 +1,273 @@
+# JavaScript / TypeScript detection rules (TypeScript files use these rules too).
+rules:
+  - id: JS-NODE-GENERATEKEYPAIR
+    language: javascript
+    description: Node.js crypto.generateKeyPair(Sync) for RSA, EC, DH, DSA and Edwards/Montgomery curves.
+    call: [generateKeyPairSync, generateKeyPair]
+    family: RSA
+    usage: unknown
+    library: node:crypto
+    confidence: 0.95
+    imports: [crypto, "node:crypto"]
+    selector:
+      position: 0
+      kind: string
+      values:
+        rsa: {algorithm: RSA, family: RSA}
+        rsa-pss: {algorithm: RSA-PSS, family: RSA, usage: signature}
+        ec: {algorithm: ECDSA/ECDH, family: ECC}
+        dh: {algorithm: DH, family: DH, usage: key_exchange}
+        dsa: {algorithm: DSA, family: DSA, usage: signature}
+        ed25519: {algorithm: Ed25519, family: ECC, usage: signature, key_size_or_curve: Ed25519}
+        ed448: {algorithm: Ed448, family: ECC, usage: signature, key_size_or_curve: Ed448}
+        x25519: {algorithm: X25519, family: ECC, usage: key_exchange, key_size_or_curve: X25519}
+        x448: {algorithm: X448, family: ECC, usage: key_exchange, key_size_or_curve: X448}
+    extract:
+      key_size: {position: 1, property: modulusLength, kind: int}
+      curve: {position: 1, property: namedCurve, kind: string}
+    tests:
+      positive:
+        - |
+          const crypto = require('crypto');
+          const { publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+        - |
+          import { generateKeyPairSync } from 'node:crypto';
+          const BITS = 4096;
+          generateKeyPairSync('rsa', { modulusLength: BITS });
+        - |
+          const crypto = require('crypto');
+          crypto.generateKeyPair('ec', { namedCurve: 'P-256' }, cb);
+      negative:
+        - |
+          const crypto = require('crypto');
+          crypto.generateKeySync('aes', { length: 256 });
+        - |
+          const crypto = require('crypto');
+          generateKeyPairSync('unknown-type', {});
+
+  - id: JS-NODE-DIFFIEHELLMAN
+    language: javascript
+    description: Node.js createDiffieHellman / getDiffieHellman (finite-field DH).
+    call: [createDiffieHellman, getDiffieHellman]
+    algorithm: DH
+    family: DH
+    usage: key_exchange
+    library: node:crypto
+    confidence: 0.9
+    imports: [crypto, "node:crypto"]
+    extract:
+      key_size: {position: 0, kind: int}
+      curve: {position: 0, kind: string}
+    tests:
+      positive:
+        - |
+          const crypto = require('crypto');
+          const dh = crypto.createDiffieHellman(2048);
+        - |
+          const crypto = require('crypto');
+          const dh = crypto.getDiffieHellman('modp14');
+      negative:
+        - |
+          const crypto = require('crypto');
+          const h = crypto.createHash('sha256');
+
+  - id: JS-NODE-ECDH
+    language: javascript
+    description: Node.js createECDH (elliptic-curve Diffie-Hellman).
+    call: [createECDH]
+    algorithm: ECDH
+    family: ECC
+    usage: key_exchange
+    library: node:crypto
+    confidence: 0.95
+    imports: [crypto, "node:crypto"]
+    extract:
+      curve: {position: 0, kind: string}
+    tests:
+      positive:
+        - |
+          const crypto = require('crypto');
+          const e = crypto.createECDH('secp256k1');
+      negative:
+        - |
+          const crypto = require('crypto');
+          const e = crypto.createHmac('sha256', 'k');
+
+  - id: JS-NODE-CREATEHASH-WEAK
+    language: javascript
+    description: Node.js createHash with MD5 or SHA-1.
+    call: [createHash]
+    family: OTHER
+    usage: hashing
+    library: node:crypto
+    confidence: 0.9
+    imports: [crypto, "node:crypto"]
+    selector:
+      position: 0
+      kind: string
+      values:
+        md5: {algorithm: MD5, family: OTHER}
+        sha1: {algorithm: SHA-1, family: SHA}
+    tests:
+      positive:
+        - |
+          const crypto = require('crypto');
+          crypto.createHash('md5').update('x');
+        - |
+          import crypto from 'crypto';
+          crypto.createHash("sha1");
+      negative:
+        - |
+          const crypto = require('crypto');
+          crypto.createHash('sha256');
+
+  - id: JS-JSONWEBTOKEN-SIGN
+    language: javascript
+    description: jsonwebtoken sign() with an RSA or ECDSA algorithm.
+    call: [jwt.sign, jsonwebtoken.sign]
+    family: RSA
+    usage: signature
+    library: jsonwebtoken
+    confidence: 0.9
+    imports: [jsonwebtoken]
+    selector:
+      position: 2
+      property: algorithm
+      kind: string
+      values: &jwt_js_values
+        RS256: {algorithm: RS256, family: RSA}
+        RS384: {algorithm: RS384, family: RSA}
+        RS512: {algorithm: RS512, family: RSA}
+        PS256: {algorithm: PS256, family: RSA}
+        PS384: {algorithm: PS384, family: RSA}
+        PS512: {algorithm: PS512, family: RSA}
+        ES256: {algorithm: ES256, family: ECC, key_size_or_curve: P-256}
+        ES384: {algorithm: ES384, family: ECC, key_size_or_curve: P-384}
+        ES512: {algorithm: ES512, family: ECC, key_size_or_curve: P-521}
+        EdDSA: {algorithm: EdDSA, family: ECC}
+    tests:
+      positive:
+        - |
+          const jwt = require('jsonwebtoken');
+          const t = jwt.sign({ a: 1 }, key, { algorithm: 'RS256' });
+      negative:
+        - |
+          const jwt = require('jsonwebtoken');
+          const t = jwt.sign({ a: 1 }, key, { algorithm: 'HS256' });
+
+  - id: JS-JSONWEBTOKEN-VERIFY
+    language: javascript
+    description: jsonwebtoken verify() accepting RSA or ECDSA algorithms.
+    call: [jwt.verify, jsonwebtoken.verify]
+    family: RSA
+    usage: signature
+    library: jsonwebtoken
+    confidence: 0.9
+    imports: [jsonwebtoken]
+    selector:
+      position: 2
+      property: algorithms
+      kind: string_list
+      values: *jwt_js_values
+    tests:
+      positive:
+        - |
+          const jwt = require('jsonwebtoken');
+          jwt.verify(tok, key, { algorithms: ['RS256'] });
+      negative:
+        - |
+          const jwt = require('jsonwebtoken');
+          jwt.verify(tok, key, { algorithms: ['HS256'] });
+
+  - id: JS-JOSE-PROTECTED-HEADER
+    language: javascript
+    description: jose SignJWT/CompactSign header selecting an RSA or ECDSA algorithm.
+    call: [setProtectedHeader]
+    family: RSA
+    usage: signature
+    library: jose
+    confidence: 0.9
+    imports: [jose]
+    selector:
+      position: 0
+      property: alg
+      kind: string
+      values: *jwt_js_values
+    tests:
+      positive:
+        - |
+          import { SignJWT } from 'jose';
+          const jwt = await new SignJWT({}).setProtectedHeader({ alg: 'ES256' }).sign(k);
+      negative:
+        - |
+          import { SignJWT } from 'jose';
+          const jwt = await new SignJWT({}).setProtectedHeader({ alg: 'HS256' }).sign(k);
+
+  - id: JS-JOSE-GENERATEKEYPAIR
+    language: javascript
+    description: jose generateKeyPair() with an RSA or ECDSA algorithm.
+    call: [generateKeyPair]
+    family: RSA
+    usage: signature
+    library: jose
+    confidence: 0.9
+    imports: [jose]
+    selector:
+      position: 0
+      kind: string
+      values: *jwt_js_values
+    tests:
+      positive:
+        - |
+          import { generateKeyPair } from 'jose';
+          const { publicKey } = await generateKeyPair('RS256');
+      negative:
+        - |
+          import { generateKeyPair } from 'jose';
+          const { publicKey } = await generateKeyPair('HS256');
+
+  - id: JS-JOSE-JWTVERIFY
+    language: javascript
+    description: jose jwtVerify() accepting RSA or ECDSA algorithms.
+    call: [jwtVerify]
+    family: RSA
+    usage: signature
+    library: jose
+    confidence: 0.9
+    imports: [jose]
+    selector:
+      position: 2
+      property: algorithms
+      kind: string_list
+      values: *jwt_js_values
+    tests:
+      positive:
+        - |
+          import { jwtVerify } from 'jose';
+          await jwtVerify(tok, key, { algorithms: ['RS256'] });
+      negative:
+        - |
+          import { jwtVerify } from 'jose';
+          await jwtVerify(tok, key, { algorithms: ['HS256'] });
+
+  - id: JS-NODEFORGE-RSA
+    language: javascript
+    description: node-forge RSA key generation.
+    call: [rsa.generateKeyPair]
+    algorithm: RSA
+    family: RSA
+    usage: unknown
+    library: node-forge
+    confidence: 0.95
+    imports: [node-forge]
+    extract:
+      key_size: {position: 0, property: bits, kind: int}
+    tests:
+      positive:
+        - |
+          const forge = require('node-forge');
+          const kp = forge.pki.rsa.generateKeyPair({ bits: 2048 });
+      negative:
+        - |
+          const forge = require('node-forge');
+          const md = forge.md.sha256.create();

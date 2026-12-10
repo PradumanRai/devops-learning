@@ -1,0 +1,2 @@
+KexAlgorithms curve25519-sha256,diffie-hellman-group14-sha256,sntrup761x25519-sha512@openssh.com
+HostKeyAlgorithms ssh-ed25519,rsa-sha2-512
