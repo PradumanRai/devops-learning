@@ -1,0 +1,17 @@
+services:
+  api:
+    environment:
+      FLOWPILOT_API_KEY: ${FLOWPILOT_API_KEY:-}
+      GOOGLE_SECRETS_DIR: /secrets
+      GOOGLE_REDIRECT_URI: http://localhost:9000/auth/google/callback
+      ATTACH_DIR: /data/attachments
+      APP_TIMEZONE: Asia/Kolkata
+      GMAIL_PUBSUB_TOPIC: ${GMAIL_PUBSUB_TOPIC:-}
+      GMAIL_PUSH_SECRET: ${GMAIL_PUSH_SECRET:-}
+      GMAIL_ACCOUNT: ${GMAIL_ACCOUNT:-}
+      FLOWPILOT_AI_MODEL: ${FLOWPILOT_AI_MODEL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+    volumes:
+      - ./secrets:/secrets
+      - ./data:/data
