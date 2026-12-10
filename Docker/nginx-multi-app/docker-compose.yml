@@ -1,0 +1,47 @@
+services:
+  # The ONLY container that publishes ports to your machine
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "${FLASK_PORT:-8081}:8081"    # Flask
+      - "${NODE_PORT:-8082}:8082"     # Node.js
+      - "${STATIC_PORT:-8083}:8083"   # Static site
+      - "${HOST_PORT:-8080}:80"       # domain-based routing (bonus)
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/snippets:/etc/nginx/snippets:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+    depends_on:
+      - flask-app
+      - node-app
+      - static-site
+    networks:
+      - flask_net
+      - node_net
+      - static_net
+    restart: unless-stopped
+
+  flask-app:
+    build: ./flask-app
+    networks:
+      - flask_net
+    restart: unless-stopped
+
+  node-app:
+    build: ./node-app
+    networks:
+      - node_net
+    restart: unless-stopped
+
+  static-site:
+    build: ./static-site
+    networks:
+      - static_net
+    restart: unless-stopped
+
+# One network per app: Nginx joins all of them, but the apps
+# cannot see or talk to each other.
+networks:
+  flask_net:
+  node_net:
+  static_net:

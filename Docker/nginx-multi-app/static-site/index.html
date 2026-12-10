@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Static Site</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 4rem auto; padding: 0 1rem; line-height: 1.6; }
+    code { background: #eee; padding: 2px 6px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <h1>Static site served by its own Nginx container</h1>
+  <p>You reached this page through the Nginx reverse proxy on port <code>8083</code>.</p>
+  <p>Try the other apps: <a href="http://localhost:8081">Flask (8081)</a> and <a href="http://localhost:8082">Node.js (8082)</a>.</p>
+</body>
+</html>
