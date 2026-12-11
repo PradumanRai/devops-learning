@@ -1,0 +1,12 @@
+services:
+  registry:
+    image: registry:2
+    container_name: private-registry
+    restart: unless-stopped
+    ports:
+      - "${REGISTRY_PORT:-5000}:5000"
+    volumes:
+      - ./config.yml:/etc/docker/registry/config.yml:ro
+      - ./data:/var/lib/registry        # image storage
+      - ./auth:/auth:ro                 # htpasswd file
+      - ./certs:/certs:ro               # TLS cert + key
