@@ -1,0 +1,73 @@
+services:
+  # ---------- PostgreSQL: the data we want to protect ----------
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "127.0.0.1:${DB_PORT:-5433}:5432"      # localhost only
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # ---------- DEMO app: keeps writing to the DB and to the "appdata" volume ----------
+  writer:
+    build: ./backup
+    entrypoint: ["/bin/bash", "/opt/backup/demo-writer.sh"]
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - appdata:/data
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ---------- The backup system ----------
+  backup:
+    build: ./backup
+    environment:
+      TZ: ${TZ:-UTC}
+      POSTGRES_HOST: db
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_SCHEDULE: ${BACKUP_SCHEDULE:-0 2 * * *}
+      RESTORE_TEST_SCHEDULE: ${RESTORE_TEST_SCHEDULE:-0 3 * * *}
+      RUN_ON_START: ${RUN_ON_START:-true}
+      KEEP_DAILY: ${KEEP_DAILY:-7}
+      KEEP_WEEKLY: ${KEEP_WEEKLY:-4}
+      KEEP_MONTHLY: ${KEEP_MONTHLY:-6}
+      NOTIFY_WEBHOOK_URL: ${NOTIFY_WEBHOOK_URL:-}
+      RESTORE_TEST_TABLE: customers
+      RESTORE_TEST_MIN_ROWS: 1
+    volumes:
+      - ./backups:/backups              # backups land on YOUR disk (visible in ./backups)
+      - ./restore:/restore              # scratch folder for restore-volume.sh
+      - appdata:/source/appdata:ro      # every folder under /source/ gets backed up (read-only!)
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # healthy only if a backup succeeded in the last 26 hours
+      test: ["CMD-SHELL", "find /backups/logs/last_backup_ok -mmin -1560 | grep -q ."]
+      interval: 1m
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  appdata:
