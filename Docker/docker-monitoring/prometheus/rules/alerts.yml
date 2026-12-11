@@ -1,0 +1,53 @@
+groups:
+  - name: docker-monitoring
+    rules:
+      - alert: TargetDown
+        expr: up == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Target {{ $labels.job }} is down"
+          description: "{{ $labels.instance }} has been unreachable for more than 30 seconds."
+
+      - alert: HighContainerCPU
+        expr: sum by (name) (rate(container_cpu_usage_seconds_total{name!=""}[1m])) * 100 > 40
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Container {{ $labels.name }} CPU is high"
+          description: "{{ $labels.name }} is using {{ $value | printf \"%.0f\" }}% of one CPU core."
+
+      - alert: HighContainerMemory
+        expr: container_memory_working_set_bytes{name!=""} > 500 * 1024 * 1024
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Container {{ $labels.name }} memory is high"
+          description: "{{ $labels.name }} uses more than 500 MiB of memory."
+
+      - alert: HighHostCPU
+        expr: 100 - (avg(rate(node_cpu_seconds_total{mode="idle"}[2m])) * 100) > 85
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host CPU usage above 85%"
+
+      - alert: HighHostMemory
+        expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 > 90
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host memory usage above 90%"
+
+      - alert: LowDiskSpace
+        expr: (1 - max(node_filesystem_avail_bytes{mountpoint="/"}) / max(node_filesystem_size_bytes{mountpoint="/"})) * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Root filesystem is more than 85% full"

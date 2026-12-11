@@ -1,0 +1,22 @@
+global:
+  scrape_interval: 15s       # how often Prometheus pulls metrics
+  evaluation_interval: 15s   # how often alert rules are evaluated
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+scrape_configs:
+  # Prometheus monitors itself
+  - job_name: prometheus
+    static_configs:
+      - targets: ["prometheus:9090"]
+
+  # Per-container metrics (CPU, memory, network, disk I/O)
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["cadvisor:8080"]
+
+  # Host machine metrics (CPU, RAM, disk, network)
+  - job_name: node-exporter
+    static_configs:
+      - targets: ["node-exporter:9100"]
