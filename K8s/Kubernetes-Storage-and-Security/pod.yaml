@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pv-pod
+spec:
+  containers:
+  - name: app
+    image: nginx:stable
+    volumeMounts:
+    - name: data
+      mountPath: /mnt/readonly
+      readOnly: true
+  volumes:
+  - name: data
+    persistentVolumeClaim:
+      claimName: pvc-lab
+      readOnly: true
