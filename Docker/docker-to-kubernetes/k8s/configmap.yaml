@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-config
+  namespace: docker-migration
+data:
+  APP_MESSAGE: "Hello from Kubernetes ConfigMap"
+  APP_ENV: "kubernetes"
+  PORT: "8080"
+  DATA_DIR: "/data"
