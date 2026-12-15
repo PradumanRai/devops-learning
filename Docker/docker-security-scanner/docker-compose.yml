@@ -1,0 +1,15 @@
+services:
+  app:
+    build: .
+    image: secure-demo:latest
+    user: "10001:10001"
+    read_only: true                 # immutable filesystem
+    tmpfs: [/tmp]
+    cap_drop: [ALL]                 # drop all Linux capabilities
+    security_opt: ["no-new-privileges:true"]
+    ports: ["8080:8080"]
+    secrets: [db_password]          # mounted at /run/secrets/db_password
+
+secrets:
+  db_password:
+    file: ./secrets/db_password.txt
