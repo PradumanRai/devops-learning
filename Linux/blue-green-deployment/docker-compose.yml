@@ -1,0 +1,33 @@
+x-app-health: &app-health
+  test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8080/health', timeout=2)"]
+  interval: 5s
+  timeout: 3s
+  retries: 3
+  start_period: 3s
+
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    ports: ["8080:80"]
+    volumes:
+      - ./nginx/conf.d/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/upstream:/etc/nginx/upstream
+    restart: unless-stopped
+
+  blue:
+    build:
+      context: ./app
+      args: { APP_VERSION: "${BLUE_VERSION:-v1}" }
+    image: bg-app:blue
+    environment: { COLOR: blue }
+    healthcheck: *app-health
+    profiles: ["blue"]
+
+  green:
+    build:
+      context: ./app
+      args: { APP_VERSION: "${GREEN_VERSION:-v1}" }
+    image: bg-app:green
+    environment: { COLOR: green }
+    healthcheck: *app-health
+    profiles: ["green"]
