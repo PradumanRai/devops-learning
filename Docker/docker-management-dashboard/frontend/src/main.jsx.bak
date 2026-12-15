@@ -1,0 +1,293 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { createRoot } from "react-dom/client";
+import "./style.css";
+
+function App() {
+  const [token, setToken] = useState(localStorage.getItem("ddkey") || "");
+  const [entry, setEntry] = useState("");
+  const [containers, setContainers] = useState([]);
+  const [images, setImages] = useState([]);
+  const [stats, setStats] = useState({});
+  const [tab, setTab] = useState("containers");
+  const [logs, setLogs] = useState(null);
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [busy, setBusy] = useState({});
+  const [lastUpdated, setLastUpdated] = useState(null);
+  const [loading, setLoading] = useState(false);
+
+  const api = useCallback(async (path, options = {}) => {
+    const response = await fetch(`/api${path}`, {
+      ...options,
+      headers: {
+        ...(options.headers || {}),
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || response.statusText || "Request failed");
+    return data;
+  }, [token]);
+
+  const refresh = useCallback(async (showLoading = false) => {
+    if (!token) return;
+    if (showLoading) setLoading(true);
+    try {
+      const [containerData, imageData] = await Promise.all([
+        api("/containers?all=true"),
+        api("/images"),
+      ]);
+      setContainers(Array.isArray(containerData) ? containerData : []);
+      setImages(Array.isArray(imageData) ? imageData : []);
+
+      const running = (Array.isArray(containerData) ? containerData : []).filter(
+        (container) => container.status === "running"
+      );
+      const statPairs = await Promise.all(
+        running.map(async (container) => [
+          container.id,
+          await api(`/containers/${container.id}/stats`).catch(() => null),
+        ])
+      );
+      setStats(Object.fromEntries(statPairs.filter(([, value]) => value)));
+      setLastUpdated(new Date());
+      setError("");
+    } catch (err) {
+      setError(err.message || "Unable to refresh Docker data");
+    } finally {
+      if (showLoading) setLoading(false);
+    }
+  }, [api, token]);
+
+  useEffect(() => {
+    if (!token) return undefined;
+    refresh();
+    const timer = window.setInterval(() => refresh(), 6000);
+    return () => window.clearInterval(timer);
+  }, [refresh, token]);
+
+  const connect = (event) => {
+    event.preventDefault();
+    const cleanKey = entry.trim();
+    if (!cleanKey) return;
+    localStorage.setItem("ddkey", cleanKey);
+    setToken(cleanKey);
+    setEntry("");
+  };
+
+  const disconnect = () => {
+    localStorage.removeItem("ddkey");
+    setToken("");
+    setContainers([]);
+    setImages([]);
+    setStats({});
+    setError("");
+  };
+
+  const act = async (id, action) => {
+    setBusy((current) => ({ ...current, [id]: action }));
+    try {
+      await api(`/containers/${id}/${action}`, { method: "POST" });
+      await refresh();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy((current) => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+    }
+  };
+
+  const showLogs = async (container) => {
+    try {
+      setLogs(await api(`/containers/${container.id}/logs?tail=200`));
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const removeImage = async (image) => {
+    const label = image.tags?.join(", ") || image.id;
+    if (!window.confirm(`Remove image ${label}?`)) return;
+    setBusy((current) => ({ ...current, [image.full_id]: "remove" }));
+    try {
+      await api(`/images/${encodeURIComponent(image.id)}`, { method: "DELETE" });
+      await refresh();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy((current) => {
+        const next = { ...current };
+        delete next[image.full_id];
+        return next;
+      });
+    }
+  };
+
+  const formatBytes = (bytes) => {
+    if (bytes == null || Number.isNaN(Number(bytes))) return "—";
+    const value = Number(bytes);
+    if (value < 1024 * 1024) return `${(value / 1024).toFixed(0)} KB`;
+    return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+  };
+
+  const formatTime = (date) => date
+    ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+    : "Waiting for data";
+
+  const runningCount = containers.filter((container) => container.status === "running").length;
+  const stoppedCount = containers.length - runningCount;
+
+  const filteredContainers = useMemo(() => containers.filter((container) => {
+    const matchesQuery = `${container.name} ${container.image} ${container.id}`
+      .toLowerCase().includes(query.toLowerCase());
+    const matchesFilter = filter === "all"
+      || (filter === "running" && container.status === "running")
+      || (filter === "stopped" && container.status !== "running");
+    return matchesQuery && matchesFilter;
+  }), [containers, filter, query]);
+
+  const memoryPercent = (stat) => {
+    if (!stat?.memory_limit) return 0;
+    return Math.min(100, Math.max(0, (stat.memory_usage / stat.memory_limit) * 100));
+  };
+
+  if (!token) {
+    return (
+      <main className="login-page">
+        <div className="ambient-scene" aria-hidden="true">
+          <div className="crate crate-one" /><div className="crate crate-two" /><div className="crate crate-three" />
+        </div>
+        <section className="login-card">
+          <div className="brand-mark">D<span>◆</span></div>
+          <p className="eyebrow">CONTAINER OPERATIONS</p>
+          <h1>Docker <span>Command Center</span></h1>
+          <p className="muted-copy">Connect securely to your Docker Engine and manage your containers from one place.</p>
+          <form onSubmit={connect} className="connect-form">
+            <label htmlFor="dashboard-key">Dashboard API key</label>
+            <input id="dashboard-key" type="password" value={entry} onChange={(event) => setEntry(event.target.value)} placeholder="Enter your API key" required />
+            <button className="button button-white button-wide" type="submit">Connect to Engine <span>↗</span></button>
+          </form>
+          <p className="security-note"><span className="live-dot" /> Your key is stored in this browser only.</p>
+        </section>
+        <footer className="login-footer">DOCKER COMMAND CENTER <span>•</span> PRIVATE LAB ENVIRONMENT</footer>
+      </main>
+    );
+  }
+
+  return (
+    <main className="app-shell">
+      <div className="ambient-scene" aria-hidden="true">
+        <div className="crate crate-one" /><div className="crate crate-two" /><div className="crate crate-three" />
+        <div className="scene-orbit" />
+      </div>
+
+      <header className="topbar">
+        <div className="brand-lockup">
+          <div className="brand-mark small-mark">D<span>◆</span></div>
+          <div><div className="brand-name">DOCKER <span>COMMAND CENTER</span></div><div className="brand-caption">INFRASTRUCTURE CONTROL PLANE</div></div>
+        </div>
+        <div className="topbar-right">
+          <div className="engine-indicator"><span className="live-dot" /> ENGINE CONNECTED</div>
+          <button className="button button-outline button-small" onClick={disconnect}>Disconnect</button>
+        </div>
+      </header>
+
+      <section className="hero">
+        <div className="hero-copy">
+          <p className="eyebrow">CONTAINER OPERATIONS / OVERVIEW</p>
+          <h1>Infrastructure<br /><span>at a glance.</span></h1>
+          <p className="hero-description">Monitor workloads, inspect resource usage, and control your Docker environment.</p>
+          <div className="hero-meta"><span className="live-dot" /> Live monitoring <i /> Auto-refresh every 6 seconds</div>
+        </div>
+        <div className="hero-art-label"><span>DOCKER ENGINE</span><b>01 / ONLINE</b></div>
+      </section>
+
+      <section className="metrics-grid" aria-label="Docker summary">
+        <article className="metric-card metric-primary"><div className="metric-top"><span>TOTAL CONTAINERS</span><span className="metric-symbol">▤</span></div><div className="metric-value">{String(containers.length).padStart(2, "0")}</div><div className="metric-foot">Across this Docker host</div><div className="metric-line" /></article>
+        <article className="metric-card"><div className="metric-top"><span>RUNNING</span><span className="status-pill"><span className="live-dot" /> ACTIVE</span></div><div className="metric-value">{String(runningCount).padStart(2, "0")}</div><div className="metric-foot">{containers.length ? `${Math.round((runningCount / containers.length) * 100)}% of containers online` : "No containers detected"}</div><div className="metric-line metric-line-light" /></article>
+        <article className="metric-card"><div className="metric-top"><span>LOCAL IMAGES</span><span className="metric-symbol">◈</span></div><div className="metric-value">{String(images.length).padStart(2, "0")}</div><div className="metric-foot">{stoppedCount} stopped container{stoppedCount === 1 ? "" : "s"}</div><div className="metric-line metric-line-light" /></article>
+      </section>
+
+      {error && <div className="error-banner"><span>!</span><div><b>Operation needs attention</b><p>{error}</p></div><button onClick={() => setError("")} aria-label="Dismiss error">×</button></div>}
+
+      <section className="workspace-panel">
+        <div className="workspace-heading">
+          <div><p className="eyebrow">MANAGE YOUR RESOURCES</p><h2>Docker resources</h2></div>
+          <div className="workspace-tools"><span className="updated-time">UPDATED {formatTime(lastUpdated)}</span><button className="button button-white refresh-button" onClick={() => refresh(true)} disabled={loading}>{loading ? <span className="spinner" /> : "↻"} {loading ? "Refreshing" : "Refresh data"}</button></div>
+        </div>
+
+        <div className="tabs-row">
+          <div className="tabs" role="tablist" aria-label="Docker resource type">
+            <button className={tab === "containers" ? "tab active" : "tab"} onClick={() => setTab("containers")}>Containers <span>{containers.length}</span></button>
+            <button className={tab === "images" ? "tab active" : "tab"} onClick={() => setTab("images")}>Images <span>{images.length}</span></button>
+          </div>
+          <div className="host-tag"><span className="host-dot" /> LOCAL DOCKER HOST</div>
+        </div>
+
+        {tab === "containers" ? (
+          <>
+            <div className="table-toolbar">
+              <div className="filter-group">
+                {[ ["all", "All"], ["running", "Running"], ["stopped", "Stopped"] ].map(([value, label]) => (
+                  <button key={value} className={filter === value ? "filter-chip selected" : "filter-chip"} onClick={() => setFilter(value)}>{label}{value === "running" ? ` ${runningCount}` : value === "stopped" ? ` ${stoppedCount}` : ` ${containers.length}`}</button>
+                ))}
+              </div>
+              <div className="search-box"><span>⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search containers..." aria-label="Search containers" /></div>
+            </div>
+            <div className="table-wrap">
+              <table className="resource-table">
+                <thead><tr><th>CONTAINER</th><th>IMAGE</th><th>STATUS</th><th>CPU</th><th>MEMORY USAGE</th><th className="actions-heading">ACTIONS</th></tr></thead>
+                <tbody>
+                  {filteredContainers.map((container) => {
+                    const stat = stats[container.id];
+                    const isRunning = container.status === "running";
+                    const memory = memoryPercent(stat);
+                    return <tr key={container.id}>
+                      <td><div className="container-identity"><span className={isRunning ? "container-icon is-running" : "container-icon"}>▦</span><div><b>{container.name}</b><small>{container.id}</small></div></div></td>
+                      <td><span className="image-name">{container.image}</span></td>
+                      <td><span className={isRunning ? "state-badge running" : "state-badge stopped"}><i />{container.status}</span></td>
+                      <td><span className="usage-number">{stat?.cpu_percent != null ? `${Number(stat.cpu_percent).toFixed(2)}%` : "—"}</span></td>
+                      <td><div className="memory-cell"><div className="memory-label"><b>{stat ? formatBytes(stat.memory_usage) : "—"}</b><span>{stat ? formatBytes(stat.memory_limit) : ""}</span></div><div className="usage-track"><i style={{ width: `${memory}%` }} /></div></div></td>
+                      <td><div className="row-actions">
+                        {isRunning
+                          ? <button className="action-button action-dark" disabled={!!busy[container.id]} onClick={() => act(container.id, "stop")}>{busy[container.id] === "stop" ? "..." : "Stop"}</button>
+                          : <button className="action-button action-white" disabled={!!busy[container.id]} onClick={() => act(container.id, "start")}>{busy[container.id] === "start" ? "..." : "Start"}</button>}
+                        <button className="action-button action-outline" disabled={!!busy[container.id]} onClick={() => act(container.id, "restart")}>↻</button>
+                        <button className="action-button action-outline logs-button" onClick={() => showLogs(container)}>Logs</button>
+                      </div></td>
+                    </tr>;
+                  })}
+                </tbody>
+              </table>
+              {!filteredContainers.length && <div className="empty-state"><span>▤</span><b>No containers match this view</b><p>Try changing the filter or search term.</p></div>}
+            </div>
+          </>
+        ) : (
+          <div className="images-grid">
+            {images.map((image) => <article className="image-card" key={image.full_id}>
+              <div className="image-card-top"><div className="image-cube">▦</div><span className="image-size">{formatBytes(image.size)}</span></div>
+              <b className="image-tag">{image.tags?.length ? image.tags.join(", ") : "<none>:<none>"}</b>
+              <small className="image-id">{image.id}</small>
+              <button className="button button-outline image-remove" disabled={busy[image.full_id] === "remove"} onClick={() => removeImage(image)}>{busy[image.full_id] === "remove" ? "Removing..." : "Remove image"}</button>
+            </article>)}
+            {!images.length && <div className="empty-state"><span>◈</span><b>No local images found</b><p>Images will appear here when available on this Docker host.</p></div>}
+          </div>
+        )}
+      </section>
+
+      <footer className="app-footer"><span>DOCKER COMMAND CENTER <b>•</b> PRIVATE LAB</span><span>DOCKER ENGINE <i className="live-dot" /> CONNECTED <b>•</b> DATA REFRESHES EVERY 6 SECONDS</span></footer>
+
+      {logs && <div className="modal-backdrop" onClick={() => setLogs(null)}><section className="logs-modal" onClick={(event) => event.stopPropagation()}>
+        <div className="modal-heading"><div><p className="eyebrow">CONTAINER OUTPUT</p><h2>{logs.name || "Container logs"}</h2></div><button className="close-button" onClick={() => setLogs(null)} aria-label="Close logs">×</button></div>
+        <pre>{logs.logs || "(No logs returned)"}</pre>
+        <div className="modal-footer"><span>LAST 200 LINES</span><button className="button button-white" onClick={() => setLogs(null)}>Close logs</button></div>
+      </section></div>}
+    </main>
+  );
+}
+
+createRoot(document.getElementById("root")).render(<App />);

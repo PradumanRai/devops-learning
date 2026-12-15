@@ -1,0 +1,17 @@
+services:
+  backend:
+    build: ./backend
+    container_name: docker-dashboard-api
+    environment:
+      DASHBOARD_API_KEY: ${DASHBOARD_API_KEY:?Set DASHBOARD_API_KEY in .env}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped
+  frontend:
+    build: ./frontend
+    container_name: docker-dashboard-web
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
