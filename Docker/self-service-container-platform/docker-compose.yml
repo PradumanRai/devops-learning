@@ -1,0 +1,105 @@
+# Self-Service Container Platform
+# Host ports published (all configurable in .env, chosen to avoid 3000/8000/8080/8082):
+#   HTTP_PORT=8480        -> Nginx (UI + API)
+#   GRAFANA_PORT=3480     -> Grafana
+#   PROMETHEUS_PORT=9490  -> Prometheus
+# Apps users deploy get host ports from APP_PORT_START..APP_PORT_END (default 20000-20100).
+name: scp
+
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports: ["${HTTP_PORT:-8480}:80"]
+    volumes: ["./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro"]
+    depends_on:
+      api: { condition: service_healthy }
+      frontend: { condition: service_started }
+    networks: [platform]
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    networks: [platform]
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg2://scp:${POSTGRES_PASSWORD:?run scripts/init-env.sh first}@postgres:5432/scp
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: ${JWT_SECRET:?run scripts/init-env.sh first}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?run scripts/init-env.sh first}
+      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
+      DEFAULT_ROLE: ${DEFAULT_ROLE:-developer}
+      PUBLIC_HOST: ${PUBLIC_HOST:-localhost}
+      APP_PORT_START: ${APP_PORT_START:-20000}
+      APP_PORT_END: ${APP_PORT_END:-20100}
+    volumes:
+      # Gives the API control of the host's Docker Engine. Treat it as root on the host.
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    networks: [platform]
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: scp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/init-env.sh first}
+      POSTGRES_DB: scp
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scp -d scp"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [platform]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [platform]
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    restart: unless-stopped
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=15d"]
+    ports: ["${PROMETHEUS_PORT:-9490}:9090"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus
+    networks: [platform]
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?run scripts/init-env.sh first}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    ports: ["${GRAFANA_PORT:-3480}:3000"]
+    volumes:
+      - grafanadata:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on: [prometheus]
+    networks: [platform]
+
+networks:
+  platform: {}
+
+volumes:
+  pgdata: {}
+  promdata: {}
+  grafanadata: {}
