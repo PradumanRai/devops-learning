@@ -1,9 +1,12 @@
 
+import logging
 import os
-import docker
-
+import secrets
+from datetime import datetime, timezone
 from typing import Optional
-from docker.errors import DockerException, NotFound, APIError
+
+import docker
+from docker.errors import APIError, DockerException, NotFound
 from fastapi import FastAPI, Header, HTTPException, Query
 
 
@@ -12,17 +15,16 @@ from fastapi import FastAPI, Header, HTTPException, Query
 # --------------------------------------------------
 
 KEY = os.environ.get("DASHBOARD_API_KEY", "")
+logger = logging.getLogger("docker_dashboard")
 
 if len(KEY) < 24:
     raise RuntimeError(
         "Set DASHBOARD_API_KEY to a secret of at least 24 characters"
     )
 
-try:
-    d = docker.from_env()
-    d.ping()
-except DockerException as e:
-    raise RuntimeError(f"Docker Engine connection failed: {e}")
+# Supplying an API version prevents docker-py from probing the daemon while
+# importing the app. Actual connectivity is checked by /api/ready and requests.
+d = docker.from_env(version=os.environ.get("DOCKER_API_VERSION", "1.41"))
 
 
 app = FastAPI(
@@ -32,11 +34,40 @@ app = FastAPI(
 
 
 # --------------------------------------------------
+# Docker error and audit helpers
+# --------------------------------------------------
+
+def docker_error(operation, error, conflict=False):
+    """Log Docker diagnostics on the server and return a safe API error."""
+    logger.error(
+        "Docker operation failed: %s: %s",
+        operation,
+        error,
+        exc_info=(type(error), error, error.__traceback__)
+    )
+    if isinstance(error, NotFound):
+        return HTTPException(status_code=404, detail="Docker resource not found")
+    if isinstance(error, APIError):
+        status_code = 409 if conflict else 502
+        return HTTPException(status_code=status_code, detail="Docker operation failed")
+    return HTTPException(status_code=502, detail="Docker Engine is unavailable")
+
+
+def audit(operation, outcome, resource_id=None):
+    logger.info(
+        "audit timestamp=%s operation=%s outcome=%s resource_id=%s",
+        datetime.now(timezone.utc).isoformat(), operation, outcome, resource_id or "unknown"
+    )
+
+
+# --------------------------------------------------
 # Authentication
 # --------------------------------------------------
 
 def auth(authorization: Optional[str]):
-    if authorization != f"Bearer {KEY}":
+    expected = f"Bearer {KEY}".encode("utf-8")
+    supplied = authorization.encode("utf-8") if authorization is not None else b""
+    if not secrets.compare_digest(supplied, expected):
         raise HTTPException(
             status_code=401,
             detail="Invalid or missing dashboard API key"
@@ -51,17 +82,8 @@ def get_container(cid):
     try:
         return d.containers.get(cid)
 
-    except NotFound:
-        raise HTTPException(
-            status_code=404,
-            detail="Container not found"
-        )
-
     except DockerException as e:
-        raise HTTPException(
-            status_code=502,
-            detail=str(e)
-        )
+        raise docker_error("get_container", e)
 
 
 # --------------------------------------------------
@@ -71,9 +93,20 @@ def get_container(cid):
 @app.get("/api/health")
 def health():
     return {
-        "status": "ok",
-        "docker": "connected"
+        "status": "ok"
     }
+
+
+@app.get("/api/ready")
+def readiness():
+    try:
+        connected = bool(d.ping())
+    except DockerException as e:
+        logger.warning("Docker readiness check failed: %s", type(e).__name__)
+        raise HTTPException(status_code=503, detail="Docker Engine is unavailable")
+    if not connected:
+        raise HTTPException(status_code=503, detail="Docker Engine is unavailable")
+    return {"status": "ready", "docker": "connected"}
 
 
 # --------------------------------------------------
@@ -111,10 +144,7 @@ def containers(
         return out
 
     except DockerException as e:
-        raise HTTPException(
-            status_code=502,
-            detail=str(e)
-        )
+        raise docker_error("list_containers", e)
 
 
 # --------------------------------------------------
@@ -135,9 +165,9 @@ def container_action(
             detail="Unsupported action"
         )
 
-    c = get_container(cid)
-
     try:
+        c = d.containers.get(cid)
+
         if action == "start":
             c.start()
 
@@ -149,18 +179,19 @@ def container_action(
 
         c.reload()
 
-        return {
+        result = {
             "id": c.short_id,
             "name": c.name,
             "status": c.status,
             "action": action
         }
 
-    except APIError as e:
-        raise HTTPException(
-            status_code=409,
-            detail=str(e)
-        )
+    except DockerException as e:
+        audit(action, "failure", cid)
+        raise docker_error("container_" + action, e, conflict=True)
+
+    audit(action, "success", cid)
+    return result
 
 
 # --------------------------------------------------
@@ -194,11 +225,8 @@ def container_logs(
             )
         }
 
-    except APIError as e:
-        raise HTTPException(
-            status_code=409,
-            detail=str(e)
-        )
+    except DockerException as e:
+        raise docker_error("container_logs", e, conflict=True)
 
 
 # --------------------------------------------------
@@ -278,11 +306,8 @@ def container_stats(
             "memory_percent": memory_percent
         }
 
-    except APIError as e:
-        raise HTTPException(
-            status_code=502,
-            detail=str(e)
-        )
+    except DockerException as e:
+        raise docker_error("container_stats", e)
 
 
 # --------------------------------------------------
@@ -311,10 +336,7 @@ def list_images(
         return images
 
     except DockerException as e:
-        raise HTTPException(
-            status_code=502,
-            detail=str(e)
-        )
+        raise docker_error("list_images", e)
 
 
 # --------------------------------------------------
@@ -335,19 +357,14 @@ def delete_image(
             noprune=False
         )
 
-        return {
+        result = {
             "deleted": image_id,
             "status": "success"
         }
 
-    except NotFound:
-        raise HTTPException(
-            status_code=404,
-            detail="Image not found"
-        )
+    except DockerException as e:
+        audit("image_delete", "failure", image_id)
+        raise docker_error("image_delete", e, conflict=True)
 
-    except APIError as e:
-        raise HTTPException(
-            status_code=409,
-            detail=str(e)
-        )
+    audit("image_delete", "success", image_id)
+    return result

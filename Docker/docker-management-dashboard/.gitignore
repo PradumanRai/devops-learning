@@ -1,1 +1,8 @@
-.env\nnode_modules/\ndist/\n__pycache__/\n*.py[cod]\n
+.env
+.venv/
+**/.venv/
+node_modules/
+dist/
+__pycache__/
+*.py[cod]
+.pytest_cache/
